@@ -1,0 +1,182 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minimal Editor Overlay | Obsidian Lens</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="0c6e7522aa7862f4===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'canvas': '#070812',
+        'surface': '#0F1224',
+        'surface-container': '#161B27',
+        'surface-container-high': '#1E2436',
+        'on-surface': '#F1EFFF',
+        'on-surface-variant': '#AAAAB8',
+        'outline': '#5D5D6A',
+        'outline-variant': '#2B303C',
+        'primary': '#2563EB',
+        'on-primary': '#FEFBFF',
+        'sapphire': '#3B82F6',
+        'amethyst': '#A855F7',
+        'electric-blue': '#60A5FA',
+        'local-offline': '#10B981',
+        'on-local-offline': '#070812',
+        'vault-locked': '#A855F7',
+        'on-vault-locked': '#070812',
+        'hdr-raw': '#F59E0B',
+        'on-hdr-raw': '#070812',
+        'trash-warning': '#EF4444',
+        'on-trash-warning': '#070812',
+        'pure-black': '#000000',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'grid-gutter': '2px',
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Syne"', 'sans-serif'],
+        'headline': ['"Syne"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-pure-black text-on-surface font-body min-h-screen antialiased">
+  <div class="relative max-w-[430px] mx-auto min-h-screen bg-pure-black flex flex-col justify-between">
+
+    <!-- Top Editor Action Bar -->
+    <header class="relative z-20 bg-surface/80 backdrop-blur-xl border-b border-amethyst/20 px-page-margin py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <a href="../fullscreen-viewer/FullscreenViewer.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="min-h-[44px] px-gutter-lg py-gutter-sm rounded-full bg-surface-container border border-amethyst/20 text-on-surface font-body text-label-lg inline-flex items-center justify-center hover:bg-surface-container-high transition-colors">
+        <span data-design-text-token="label-lg">Cancel</span>
+      </a>
+
+      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-electric-blue tabular-nums">LOSSLESS EDIT</span>
+
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="min-h-[44px] px-gutter-lg py-gutter-sm rounded-full bg-gradient-to-r from-sapphire to-amethyst text-canvas font-body text-label-lg inline-flex items-center justify-center hover:opacity-90 active:scale-95 transition-opacity">
+        <span data-design-text-token="label-lg">Save Copy</span>
+      </button>
+    </header>
+
+    <!-- Full-Screen Photo Canvas with Rule-of-Thirds Crop Grid -->
+    <main class="flex-1 flex items-center justify-center px-page-margin py-gutter-md">
+      <div class="relative w-full max-h-[540px] overflow-hidden border border-electric-blue/70">
+        <img id="editorImg" src="https://lh3.googleusercontent.com/aida/ALJJyrB3WctJlQPtKInISTfXgFUPD_AaW27z3EU_EZBiZeTPo2zuCMaCkhjoMbqLdAbP45fsh45Y6WdABPtN_DM--ejOhu5R8HwYocP5405wjEi3ax-2CIpBdP2qxatoVZImZ-UIjY17zveaciReu3aOdaJcPEtLA6kRjdEOt7XM9fDVRE9HOkXgwXYVhqJnN5dimD9DgI9OVBg7e0_1s8nbYKWXFRdXZZgRS8aEnM81KbYCHRijhd_K52Vo8p9x8LQ" alt="Photo being edited" class="w-full h-full object-cover transition-transform duration-surface-enter" data-stitch-original-src="036a57ad776628cb===../../images/photo_coastal_cliff.jpg">
+        <!-- Rule of thirds overlay -->
+        <div class="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none">
+          <div class="border-r border-b border-on-surface/25"></div>
+          <div class="border-r border-b border-on-surface/25"></div>
+          <div class="border-b border-on-surface/25"></div>
+          <div class="border-r border-b border-on-surface/25"></div>
+          <div class="border-r border-b border-on-surface/25"></div>
+          <div class="border-b border-on-surface/25"></div>
+          <div class="border-r border-on-surface/25"></div>
+          <div class="border-r border-on-surface/25"></div>
+          <div></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Tool Tabs -->
+    <footer class="relative z-20 bg-surface/90 backdrop-blur-xl border-t border-amethyst/20 px-page-margin pt-gutter-md pb-gutter-lg flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between px-gutter-sm">
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">ASPECT: FREE</span>
+        <span id="rotLabel" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-electric-blue tabular-nums">0°</span>
+      </div>
+
+      <div class="grid grid-cols-4 gap-gutter-xs">
+        <button type="button" class="min-h-[48px] rounded-lg bg-gradient-to-r from-sapphire to-amethyst text-canvas flex flex-col items-center justify-center gap-0.5">
+          <span class="material-symbols-outlined text-[20px]">crop</span>
+          <span data-design-text-token="label-md" class="font-body text-label-md">Crop</span>
+        </button>
+
+        <button id="rotateBtn" type="button" class="min-h-[48px] rounded-lg bg-surface-container border border-amethyst/20 text-on-surface flex flex-col items-center justify-center gap-0.5 hover:bg-surface-container-high">
+          <span class="material-symbols-outlined text-[20px]">rotate_90_degrees_cw</span>
+          <span data-design-text-token="label-md" class="font-body text-label-md">Rotate 90°</span>
+        </button>
+
+        <button type="button" class="min-h-[48px] rounded-lg bg-surface-container border border-amethyst/20 text-on-surface-variant flex flex-col items-center justify-center gap-0.5 hover:text-on-surface">
+          <span class="material-symbols-outlined text-[20px]">exposure</span>
+          <span data-design-text-token="label-md" class="font-body text-label-md">Light</span>
+        </button>
+
+        <button type="button" class="min-h-[48px] rounded-lg bg-surface-container border border-amethyst/20 text-on-surface-variant flex flex-col items-center justify-center gap-0.5 hover:text-on-surface">
+          <span class="material-symbols-outlined text-[20px]">palette</span>
+          <span data-design-text-token="label-md" class="font-body text-label-md">Color</span>
+        </button>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    let angle = 0;
+    const editorImg = document.getElementById('editorImg');
+    const rotLabel = document.getElementById('rotLabel');
+    document.getElementById('rotateBtn').addEventListener('click', () => {
+      angle = (angle + 90) % 360;
+      editorImg.style.transform = 'rotate(' + angle + 'deg)';
+      rotLabel.textContent = angle + '°';
+    });
+  </script>
+
+
+</body></html>

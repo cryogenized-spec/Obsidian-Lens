@@ -1,0 +1,6 @@
+{
+  "name": "Obsidian Lens",
+  "description": "Offline-first privacy photo gallery with date-grouped timeline, EXIF inspector, smart albums, cleanup tools, lossless editor, and encrypted vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

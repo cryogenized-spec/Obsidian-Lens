@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- Zero cloud backup of hardware-bound encrypted vault files or encrypted DataStore -->
+        <exclude domain="file" path="obsidian_vault" />
+        <exclude domain="file" path="datastore" />
+        <exclude domain="database" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <!-- Non-exportable Android Keystore keys cannot migrate across devices -->
+        <exclude domain="file" path="obsidian_vault" />
+        <exclude domain="file" path="datastore" />
+    </device-transfer>
+</data-extraction-rules>

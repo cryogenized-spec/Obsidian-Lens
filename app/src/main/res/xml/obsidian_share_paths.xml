@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Strictly confined to temporary EXIF-stripped share copies; never exposes obsidian_vault/ -->
+    <cache-path
+        name="sanitized_shares"
+        path="sanitized_shares/" />
+</paths>

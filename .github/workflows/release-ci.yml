@@ -1,0 +1,88 @@
+name: Obsidian Lens v1.0 Release CI & Size Gates
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  qa-and-release-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK & cmdline-tools
+        uses: android-actions/setup-android@v3
+
+      - name: Run Edge-Case QA Matrix & Multi-Module Unit Tests
+        run: |
+          ./gradlew \
+            :app:testDebugUnitTest \
+            :core:media-index:testDebugUnitTest \
+            :core:decoders:testDebugUnitTest \
+            :core:crypto-vault:testDebugUnitTest \
+            :feature:viewer:testDebugUnitTest \
+            :feature:search-map:testDebugUnitTest
+
+      - name: Build Signed Libre Release APKs (arm64-v8a & armeabi-v7a, R8 Full Mode)
+        env:
+          KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease -PobsidianEdition=libre -PobsidianAbiSplits=true
+          mkdir -p release-artifacts/libre
+          cp app/build/outputs/apk/release/*-arm64-v8a-release*.apk release-artifacts/libre/ || true
+          cp app/build/outputs/apk/release/*-armeabi-v7a-release*.apk release-artifacts/libre/ || true
+
+      - name: Enforce Libre Size Gate (<= 12 MB), Zero INTERNET & 16 KB ELF Alignment
+        run: |
+          LIBRE_ARM64=$(ls release-artifacts/libre/*arm64-v8a*.apk | head -n 1)
+          python3 scripts/verify_release_apk.py "$LIBRE_ARM64" \
+            --edition libre \
+            --max-mb 12 \
+            --expected-abi arm64-v8a
+
+      - name: Build Signed Full Release APKs (arm64-v8a & armeabi-v7a, R8 Full Mode)
+        env:
+          KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease -PobsidianEdition=full -PobsidianAbiSplits=true
+          mkdir -p release-artifacts/full
+          cp app/build/outputs/apk/release/*-arm64-v8a-release*.apk release-artifacts/full/ || true
+          cp app/build/outputs/apk/release/*-armeabi-v7a-release*.apk release-artifacts/full/ || true
+
+      - name: Enforce Full Size Gate (<= 45 MB) & 16 KB ELF Alignment
+        run: |
+          FULL_ARM64=$(ls release-artifacts/full/*arm64-v8a*.apk | head -n 1)
+          python3 scripts/verify_release_apk.py "$FULL_ARM64" \
+            --edition full \
+            --max-mb 45 \
+            --expected-abi arm64-v8a
+
+      - name: Generate Reproducible SHA-256 Checksums
+        run: |
+          sha256sum release-artifacts/libre/*.apk release-artifacts/full/*.apk > release-artifacts/SHA256SUMS.txt
+          cat release-artifacts/SHA256SUMS.txt
+
+      - name: Upload Signed Per-ABI Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-lens-v1.0-release-apks
+          path: release-artifacts/
+          retention-days: 30

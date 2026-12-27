@@ -1,0 +1,246 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Albums &amp; Smart Folders | Obsidian Lens</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="0c6e7522aa7862f4===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'canvas': '#070812',
+        'surface': '#0F1224',
+        'surface-container': '#161B27',
+        'surface-container-high': '#1E2436',
+        'on-surface': '#F1EFFF',
+        'on-surface-variant': '#AAAAB8',
+        'outline': '#5D5D6A',
+        'outline-variant': '#2B303C',
+        'primary': '#2563EB',
+        'on-primary': '#FEFBFF',
+        'sapphire': '#3B82F6',
+        'amethyst': '#A855F7',
+        'electric-blue': '#60A5FA',
+        'local-offline': '#10B981',
+        'on-local-offline': '#070812',
+        'vault-locked': '#A855F7',
+        'on-vault-locked': '#070812',
+        'hdr-raw': '#F59E0B',
+        'on-hdr-raw': '#070812',
+        'trash-warning': '#EF4444',
+        'on-trash-warning': '#070812',
+        'pure-black': '#000000',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'grid-gutter': '2px',
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Syne"', 'sans-serif'],
+        'headline': ['"Syne"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-canvas text-on-surface font-body min-h-screen antialiased">
+  <div class="relative max-w-[430px] mx-auto min-h-screen bg-canvas pb-28">
+
+    <!-- Top Bar -->
+    <header class="sticky top-0 z-30 bg-surface/80 backdrop-blur-xl border-b border-amethyst/20 px-page-margin py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Albums</h1>
+      <span data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" class="min-h-[32px] px-gutter-sm py-gutter-xs rounded-full bg-local-offline/15 border border-local-offline/40 text-local-offline font-mono text-mono-sm inline-flex items-center gap-gutter-xs">
+        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">lock</span>
+        <span data-design-text-token="mono-sm">OFFLINE</span>
+      </span>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-xl">
+
+      <!-- Top Quick-Access 2x2 Pill Grid -->
+      <section aria-label="Quick access folders" class="grid grid-cols-2 gap-gutter-sm">
+        <a href="#favorites" class="min-h-[52px] px-gutter-md py-gutter-sm rounded-lg bg-surface/80 border border-amethyst/20 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-high transition-colors">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[20px] text-amethyst" style="font-variation-settings: &#39;FILL&#39; 1;">favorite</span>
+            <span data-design-text-token="label-lg" class="font-body text-label-lg text-on-surface">Favorites</span>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">64</span>
+        </a>
+
+        <a href="#videos" class="min-h-[52px] px-gutter-md py-gutter-sm rounded-lg bg-surface/80 border border-amethyst/20 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-high transition-colors">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[20px] text-electric-blue">videocam</span>
+            <span data-design-text-token="label-lg" class="font-body text-label-lg text-on-surface">Videos</span>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">118</span>
+        </a>
+
+        <a href="#screenshots" class="min-h-[52px] min-w-0 px-gutter-sm py-gutter-sm rounded-lg bg-surface/80 border border-amethyst/20 flex items-center justify-between gap-gutter-xs hover:bg-surface-container-high transition-colors">
+          <div class="flex items-center gap-gutter-xs min-w-0">
+            <span class="material-symbols-outlined text-[18px] text-sapphire shrink-0">screenshot_region</span>
+            <span data-design-text-token="label-lg" class="font-body text-label-lg text-on-surface truncate">Screenshots</span>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums shrink-0">412</span>
+        </a>
+
+        <a href="#recycle-bin" class="min-h-[52px] px-gutter-md py-gutter-sm rounded-lg bg-surface/80 border border-amethyst/20 flex items-center justify-between gap-gutter-sm hover:bg-surface-container-high transition-colors">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[20px] text-trash-warning">delete</span>
+            <span data-design-text-token="label-lg" class="font-body text-label-lg text-on-surface">Recycle Bin</span>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">19</span>
+        </a>
+      </section>
+
+      <!-- Pinned Folders / Albums Grid -->
+      <section>
+        <div class="flex items-center justify-between mb-gutter-md">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Pinned Folders</h2>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">6 LOCAL</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-md">
+          <a href="#camera" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="rounded-lg bg-surface/80 border border-amethyst/20 overflow-hidden flex flex-col">
+            <div class="relative h-32 w-full bg-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrB3WctJlQPtKInISTfXgFUPD_AaW27z3EU_EZBiZeTPo2zuCMaCkhjoMbqLdAbP45fsh45Y6WdABPtN_DM--ejOhu5R8HwYocP5405wjEi3ax-2CIpBdP2qxatoVZImZ-UIjY17zveaciReu3aOdaJcPEtLA6kRjdEOt7XM9fDVRE9HOkXgwXYVhqJnN5dimD9DgI9OVBg7e0_1s8nbYKWXFRdXZZgRS8aEnM81KbYCHRijhd_K52Vo8p9x8LQ" alt="Camera folder" class="w-full h-full object-cover" data-stitch-original-src="036a57ad776628cb===../../images/photo_coastal_cliff.jpg">
+              <span data-design-text-token="mono-sm" class="absolute top-2 right-2 px-1.5 py-0.5 rounded-sm bg-canvas/85 text-hdr-raw font-mono text-mono-sm">RAW</span>
+            </div>
+            <div class="p-gutter-md flex items-center justify-between gap-gutter-xs">
+              <h3 data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface truncate">Camera</h3>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">1,428</span>
+            </div>
+          </a>
+
+          <a href="#street" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="rounded-lg bg-surface/80 border border-amethyst/20 overflow-hidden flex flex-col">
+            <div class="relative h-32 w-full bg-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrANK4e-3Q7bY10SRzOa_fGB_UnhdocZv0MEj0bheUj9AQv1DMHZ6enaIFcdf82vImQq_AWonEb1akfyVf7DuB8uJfF24SY_WrxMBlq_NzB83hYu-nXyRB5emMLsXGVcu_RH0MYhQT_2LRTZqipaj70-apcmhEik0KtKNZYnfUUXAc6qij8mej7wbxph189ed74HBpX-7UjqkBc8XoMcYJrRahKnC2yGzTPXLFaTsel27KyiCcbbLMiZGNqh" alt="Street Night folder" class="w-full h-full object-cover" data-stitch-original-src="4fe7752b3bd5af91===../../images/photo_neon_street.jpg">
+              <span data-design-text-token="mono-sm" class="absolute top-2 right-2 px-1.5 py-0.5 rounded-sm bg-canvas/85 text-amethyst font-mono text-mono-sm">JXL</span>
+            </div>
+            <div class="p-gutter-md flex items-center justify-between gap-gutter-xs">
+              <h3 data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface truncate">Street Night</h3>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">312</span>
+            </div>
+          </a>
+
+          <a href="#coastline" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="rounded-lg bg-surface/80 border border-amethyst/20 overflow-hidden flex flex-col">
+            <div class="relative h-32 w-full bg-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBoosyq3Te-Ig_SXMqfUCwgn5ZVh2SErBABQFmW4JgPGOSajXfGaIEsYTYUYSpAlQx93vr7rMXFTMQWpZ_LcjxNS5JPH76-23lESq_MAFPQUSw0x7nve_H6nNSUwvkjN-f5aOb3q2klRewKMW99zAw16OIsXfLJFYh5DvA7a_xybdU5yf8mPWoJH8KdkMfp2JB6V4yce4_8aNC41gtbmqS9J3Fv0fyvPUd7DxXKgqR62dOt_hfeC6O-X5o" alt="Coastline folder" class="w-full h-full object-cover" data-stitch-original-src="1100dfd5f41997c5===../../images/photo_surf_action.jpg">
+              <span data-design-text-token="mono-sm" class="absolute top-2 right-2 px-1.5 py-0.5 rounded-sm bg-canvas/85 text-hdr-raw font-mono text-mono-sm">RAW</span>
+            </div>
+            <div class="p-gutter-md flex items-center justify-between gap-gutter-xs">
+              <h3 data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface truncate">Coastline</h3>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">184</span>
+            </div>
+          </a>
+
+          <a href="#portraits" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="rounded-lg bg-surface/80 border border-amethyst/20 overflow-hidden flex flex-col">
+            <div class="relative h-32 w-full bg-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCcFg1U3lD_S7REJfnlac2tvD8naZyMdOIBVC3HWMVFvkpL7aT9wIIuTWgzVtFkGWDoqBqslQXco39gcTKBvzXYYuLrZeg_i04X3pGTMluzjPACzBXlDVkaREJ05UX7Nuq7fXoMe4AbUvejHChgePLAz6UiN9syo7NP9rHZnjaIWsifZ4QL5qnHq7TYIjOJJZekUEebbTC-voj2ywh3dBDGWJojUvLFezMhky_cLsKXXqKw6DNVM5PruiybVxaG" alt="Portraits folder" class="w-full h-full object-cover" data-stitch-original-src="2327316a50eefa8b===../../images/photo_portrait_studio.jpg">
+            </div>
+            <div class="p-gutter-md flex items-center justify-between gap-gutter-xs">
+              <h3 data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface truncate">Portraits</h3>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">96</span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Bottom Row: Compact Hidden / Vault Entry Card -->
+      <section>
+        <a href="../vault-lock/VaultLock.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="min-h-[60px] rounded-lg bg-surface/80 border border-amethyst/20 p-gutter-md flex items-center justify-between gap-gutter-md hover:bg-surface-container-high transition-colors">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-full bg-vault-locked/15 border border-vault-locked/40 flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px] text-vault-locked">fingerprint</span>
+            </div>
+            <div>
+              <h3 data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">Hidden / Vault</h3>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Biometric lock • AES-256-GCM</p>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-[20px] text-on-surface-variant">chevron_right</span>
+        </a>
+      </section>
+
+    </main>
+
+    <!-- Persistent 4-Tab Floating Bottom Navigation Bar -->
+    <nav aria-label="Primary navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[398px] rounded-full bg-surface/85 backdrop-blur-xl border border-amethyst/20 p-1.5 grid grid-cols-4 gap-1">
+      <a href="../photos-timeline/PhotosTimeline.html" class="min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]">photo_library</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Photos</span>
+      </a>
+      <a href="../albums-folders/AlbumsFolders.html" class="min-h-[44px] rounded-full bg-gradient-to-r from-sapphire to-amethyst text-canvas flex flex-col items-center justify-center gap-0.5">
+        <span class="material-symbols-outlined text-[20px]">folder_copy</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Albums</span>
+      </a>
+      <a href="../search-cleanup/SearchCleanup.html" class="min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]">search</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Search</span>
+      </a>
+      <a href="../vault-lock/VaultLock.html" class="min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]">lock</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Vault</span>
+      </a>
+    </nav>
+
+  </div>
+
+
+</body></html>

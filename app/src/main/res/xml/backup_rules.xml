@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Never back up hardware-bound encrypted vault files, DataStore keys, or share temp copies -->
+    <exclude domain="file" path="obsidian_vault" />
+    <exclude domain="file" path="datastore" />
+    <exclude domain="database" path="." />
+</full-backup-content>

@@ -1,0 +1,206 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Metadata &amp; EXIF Sheet | Obsidian Lens</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="0c6e7522aa7862f4===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'canvas': '#070812',
+        'surface': '#0F1224',
+        'surface-container': '#161B27',
+        'surface-container-high': '#1E2436',
+        'on-surface': '#F1EFFF',
+        'on-surface-variant': '#AAAAB8',
+        'outline': '#5D5D6A',
+        'outline-variant': '#2B303C',
+        'primary': '#2563EB',
+        'on-primary': '#FEFBFF',
+        'sapphire': '#3B82F6',
+        'amethyst': '#A855F7',
+        'electric-blue': '#60A5FA',
+        'local-offline': '#10B981',
+        'on-local-offline': '#070812',
+        'vault-locked': '#A855F7',
+        'on-vault-locked': '#070812',
+        'hdr-raw': '#F59E0B',
+        'on-hdr-raw': '#070812',
+        'trash-warning': '#EF4444',
+        'on-trash-warning': '#070812',
+        'pure-black': '#000000',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'grid-gutter': '2px',
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Syne"', 'sans-serif'],
+        'headline': ['"Syne"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-pure-black text-on-surface font-body min-h-screen antialiased">
+  <div class="relative max-w-[430px] mx-auto min-h-screen bg-pure-black flex flex-col justify-end overflow-hidden">
+
+    <!-- Dimmed Full-Screen Photo Backdrop -->
+    <div class="absolute inset-x-0 top-0 h-72 overflow-hidden">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrB3WctJlQPtKInISTfXgFUPD_AaW27z3EU_EZBiZeTPo2zuCMaCkhjoMbqLdAbP45fsh45Y6WdABPtN_DM--ejOhu5R8HwYocP5405wjEi3ax-2CIpBdP2qxatoVZImZ-UIjY17zveaciReu3aOdaJcPEtLA6kRjdEOt7XM9fDVRE9HOkXgwXYVhqJnN5dimD9DgI9OVBg7e0_1s8nbYKWXFRdXZZgRS8aEnM81KbYCHRijhd_K52Vo8p9x8LQ" alt="Coastal cliff background" class="w-full h-full object-cover opacity-55" data-stitch-original-src="036a57ad776628cb===../../images/photo_coastal_cliff.jpg">
+      <div class="absolute inset-0 bg-gradient-to-b from-pure-black/30 to-pure-black"></div>
+      <a href="../fullscreen-viewer/FullscreenViewer.html" aria-label="Close EXIF sheet" class="absolute top-4 left-4 min-h-[44px] min-w-[44px] rounded-full bg-surface/80 backdrop-blur-xl border border-amethyst/20 text-on-surface inline-flex items-center justify-center">
+        <span class="material-symbols-outlined text-[20px]">keyboard_arrow_down</span>
+      </a>
+    </div>
+
+    <!-- Elevated Obsidian Glass Bottom Sheet -->
+    <section class="relative z-10 rounded-t-xl bg-surface/90 backdrop-blur-xl border-t border-amethyst/25 px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg">
+      <div class="w-10 h-1 rounded-full bg-outline mx-auto"></div>
+
+      <!-- Header: Thumbnail + Filename + Path + Size -->
+      <header class="flex items-center gap-gutter-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrB3WctJlQPtKInISTfXgFUPD_AaW27z3EU_EZBiZeTPo2zuCMaCkhjoMbqLdAbP45fsh45Y6WdABPtN_DM--ejOhu5R8HwYocP5405wjEi3ax-2CIpBdP2qxatoVZImZ-UIjY17zveaciReu3aOdaJcPEtLA6kRjdEOt7XM9fDVRE9HOkXgwXYVhqJnN5dimD9DgI9OVBg7e0_1s8nbYKWXFRdXZZgRS8aEnM81KbYCHRijhd_K52Vo8p9x8LQ" alt="Photo thumbnail" class="w-14 h-14 rounded-md object-cover border border-amethyst/20 shrink-0" data-stitch-original-src="036a57ad776628cb===../../images/photo_coastal_cliff.jpg">
+        <div class="min-w-0 flex-1">
+          <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface truncate">IMG_20261226_174208.dng</h1>
+          <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant truncate">/DCIM/Camera/2026-12/</p>
+          <div class="flex items-center gap-gutter-sm mt-1">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-electric-blue tabular-nums">4.2 MB</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">4032 × 3024</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Camera Telemetry Card -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-lg bg-surface-container border border-amethyst/20 p-gutter-md flex flex-col gap-gutter-sm">
+        <header class="flex items-center justify-between gap-gutter-sm">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Camera Telemetry</h2>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-electric-blue">Pixel 9 Pro</span>
+        </header>
+        <div class="flex flex-wrap gap-gutter-xs">
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface bg-surface px-gutter-sm py-gutter-xs rounded-sm border border-outline-variant tabular-nums">f/1.8</span>
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface bg-surface px-gutter-sm py-gutter-xs rounded-sm border border-outline-variant tabular-nums">1/250s</span>
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface bg-surface px-gutter-sm py-gutter-xs rounded-sm border border-outline-variant tabular-nums">ISO 125</span>
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface bg-surface px-gutter-sm py-gutter-xs rounded-sm border border-outline-variant tabular-nums">24mm</span>
+        </div>
+      </article>
+
+      <!-- Virtual Tags (XMP / Dublin Core) Row -->
+      <div class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="label-lg" class="font-body text-label-lg text-on-surface-variant">Virtual Tags (XMP / Dublin Core)</h2>
+        <div class="flex flex-wrap items-center gap-gutter-xs">
+          <span data-component-id="chip-input" data-component-type="chip" data-component-variant="input" class="min-h-[32px] pl-gutter-md pr-gutter-sm py-gutter-xs rounded-full bg-surface-container border border-amethyst/20 text-on-surface font-body text-label-md inline-flex items-center gap-gutter-xs">
+            <span data-design-text-token="label-md">golden-hour</span>
+            <button type="button" aria-label="Remove golden-hour" class="text-on-surface-variant hover:text-on-surface inline-flex items-center">
+              <span class="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </span>
+
+          <span data-component-id="chip-input" data-component-type="chip" data-component-variant="input" class="min-h-[32px] pl-gutter-md pr-gutter-sm py-gutter-xs rounded-full bg-surface-container border border-amethyst/20 text-on-surface font-body text-label-md inline-flex items-center gap-gutter-xs">
+            <span data-design-text-token="label-md">coastal-raw</span>
+            <button type="button" aria-label="Remove coastal-raw" class="text-on-surface-variant hover:text-on-surface inline-flex items-center">
+              <span class="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </span>
+
+          <button type="button" class="min-h-[32px] px-gutter-md py-gutter-xs rounded-full bg-sapphire/15 border border-sapphire/40 text-electric-blue font-body text-label-md inline-flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-[16px]">add</span>
+            <span data-design-text-token="label-md">Add Tag</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Privacy Share Row -->
+      <div class="rounded-lg bg-surface-container border border-amethyst/20 p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[20px] text-local-offline">shield_lock</span>
+          <div>
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">Strip GPS &amp; EXIF before sharing</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Removes coordinates, camera serial &amp; timestamps</p>
+          </div>
+        </div>
+        <button id="privacyToggle" type="button" role="switch" aria-checked="true" aria-label="Strip GPS and EXIF before sharing" class="w-12 h-7 rounded-full bg-local-offline p-1 flex items-center justify-end transition-colors">
+          <span class="w-5 h-5 rounded-full bg-canvas"></span>
+        </button>
+      </div>
+
+      <!-- Location Card with Opt-In Map Layer -->
+      <article class="rounded-lg bg-surface-container border border-amethyst/20 p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[20px] text-electric-blue">location_on</span>
+          <div>
+            <h3 data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">KwaDukuza, ZA</h3>
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">29.3282° S, 31.2940° E</p>
+          </div>
+        </div>
+
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="min-h-[44px] px-gutter-md py-gutter-xs rounded-full bg-surface border border-amethyst/20 text-on-surface font-body text-label-md inline-flex items-center justify-center gap-gutter-xs hover:bg-surface-container-high transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[16px] text-electric-blue" aria-hidden="true">map</span>
+          <span data-design-text-token="label-md">Load Map Layer</span>
+        </button>
+      </article>
+
+    </section>
+
+  </div>
+
+
+</body></html>

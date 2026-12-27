@@ -1,0 +1,18 @@
+<resources>
+    <string name="design_app_title">Obsidian Lens</string>
+    <string name="cd_app_logo">Obsidian Lens logo</string>
+    <string name="cd_memories_toggle">Toggle Memories strip</string>
+    <string name="cd_density_toggle">Cycle grid columns</string>
+    <string name="cd_back">Go back</string>
+    <string name="cd_close_sheet">Close EXIF sheet</string>
+    <string name="cd_favorite">Toggle favorite</string>
+    <string name="cd_exif_info">View metadata and EXIF</string>
+    <string name="cd_share">Share photo</string>
+    <string name="cd_edit">Edit photo</string>
+    <string name="cd_trash">Move to Recycle Bin</string>
+    <string name="cd_biometric">Use biometric sensor</string>
+    <string name="cd_backspace">Delete digit</string>
+    <string name="cd_play_pause">Play or pause video</string>
+    <string name="cd_mute">Toggle mute</string>
+    <string name="cd_clear_search">Clear search query</string>
+</resources>

@@ -1,0 +1,250 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Search &amp; Local Cleanup Tools | Obsidian Lens</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="0c6e7522aa7862f4===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'canvas': '#070812',
+        'surface': '#0F1224',
+        'surface-container': '#161B27',
+        'surface-container-high': '#1E2436',
+        'on-surface': '#F1EFFF',
+        'on-surface-variant': '#AAAAB8',
+        'outline': '#5D5D6A',
+        'outline-variant': '#2B303C',
+        'primary': '#2563EB',
+        'on-primary': '#FEFBFF',
+        'sapphire': '#3B82F6',
+        'amethyst': '#A855F7',
+        'electric-blue': '#60A5FA',
+        'local-offline': '#10B981',
+        'on-local-offline': '#070812',
+        'vault-locked': '#A855F7',
+        'on-vault-locked': '#070812',
+        'hdr-raw': '#F59E0B',
+        'on-hdr-raw': '#070812',
+        'trash-warning': '#EF4444',
+        'on-trash-warning': '#070812',
+        'pure-black': '#000000',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'grid-gutter': '2px',
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Syne"', 'sans-serif'],
+        'headline': ['"Syne"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-canvas text-on-surface font-body min-h-screen antialiased">
+  <div class="relative max-w-[430px] mx-auto min-h-screen bg-canvas pb-28">
+
+    <!-- Top Bar + Wide Pill FTS5 Search Bar -->
+    <header class="sticky top-0 z-30 bg-surface/80 backdrop-blur-xl border-b border-amethyst/20 px-page-margin py-gutter-md flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between">
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Search &amp; Tools</h1>
+        <span class="min-h-[32px] px-gutter-sm py-gutter-xs rounded-full bg-local-offline/15 border border-local-offline/40 text-local-offline font-mono text-mono-sm inline-flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">database</span>
+          <span data-design-text-token="mono-sm">FTS5 INDEX</span>
+        </span>
+      </div>
+
+      <label class="relative flex items-center w-full min-h-[48px] rounded-full bg-surface-container border border-amethyst/25 px-gutter-md gap-gutter-sm focus-within:ring-2 focus-within:ring-electric-blue">
+        <span class="material-symbols-outlined text-[20px] text-electric-blue">search</span>
+        <input type="search" placeholder="Search filenames, tags, camera, city…" class="w-full bg-transparent border-0 p-0 text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0">
+      </label>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-xl">
+
+      <!-- Quick Filter Chips & Color Swatch Strip -->
+      <section class="flex flex-col gap-gutter-sm">
+        <div class="flex gap-gutter-xs overflow-x-auto no-scrollbar pb-gutter-xs">
+          <button type="button" aria-pressed="true" class="shrink-0 min-h-[36px] px-gutter-md rounded-full bg-gradient-to-r from-sapphire to-amethyst text-canvas font-body text-label-md">
+            <span data-design-text-token="label-md">RAW</span>
+          </button>
+          <button type="button" aria-pressed="false" class="shrink-0 min-h-[36px] px-gutter-md rounded-full bg-surface-container border border-amethyst/20 text-on-surface font-body text-label-md">
+            <span data-design-text-token="label-md">Videos &gt; 100 MB</span>
+          </button>
+          <button type="button" aria-pressed="false" class="shrink-0 min-h-[36px] px-gutter-md rounded-full bg-surface-container border border-amethyst/20 text-on-surface font-body text-label-md">
+            <span data-design-text-token="label-md">Ultra HDR</span>
+          </button>
+          <button type="button" aria-pressed="false" class="shrink-0 min-h-[36px] px-gutter-md rounded-full bg-surface-container border border-amethyst/20 text-on-surface font-body text-label-md">
+            <span data-design-text-token="label-md">Animated</span>
+          </button>
+          <button type="button" aria-pressed="false" class="shrink-0 min-h-[36px] px-gutter-md rounded-full bg-surface-container border border-amethyst/20 text-on-surface font-body text-label-md">
+            <span data-design-text-token="label-md">No Tag</span>
+          </button>
+        </div>
+
+        <!-- By Color Swatch Strip -->
+        <div class="flex items-center justify-between rounded-lg bg-surface/80 border border-amethyst/20 px-gutter-md py-gutter-sm">
+          <span data-design-text-token="label-md" class="font-body text-label-md text-on-surface-variant">By Color</span>
+          <div class="flex items-center gap-gutter-sm">
+            <button type="button" aria-label="Filter by Sapphire Blue" class="w-6 h-6 rounded-full bg-sapphire border border-on-surface/30"></button>
+            <button type="button" aria-label="Filter by Amethyst" class="w-6 h-6 rounded-full bg-amethyst border border-on-surface/30"></button>
+            <button type="button" aria-label="Filter by Emerald" class="w-6 h-6 rounded-full bg-local-offline border border-on-surface/30"></button>
+            <button type="button" aria-label="Filter by Amber" class="w-6 h-6 rounded-full bg-hdr-raw border border-on-surface/30"></button>
+            <button type="button" aria-label="Filter by Crimson" class="w-6 h-6 rounded-full bg-trash-warning border border-on-surface/30"></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Local Tools Section -->
+      <section class="flex flex-col gap-gutter-md">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Local Cleanup Tools</h2>
+
+        <!-- Duplicate & Burst Finder Card -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-surface/80 backdrop-blur-xl border border-amethyst/20 p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Duplicate &amp; Burst Finder</h3>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-hdr-raw tabular-nums">418 MB</span>
+          </header>
+
+          <div class="grid grid-cols-2 gap-gutter-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB3WctJlQPtKInISTfXgFUPD_AaW27z3EU_EZBiZeTPo2zuCMaCkhjoMbqLdAbP45fsh45Y6WdABPtN_DM--ejOhu5R8HwYocP5405wjEi3ax-2CIpBdP2qxatoVZImZ-UIjY17zveaciReu3aOdaJcPEtLA6kRjdEOt7XM9fDVRE9HOkXgwXYVhqJnN5dimD9DgI9OVBg7e0_1s8nbYKWXFRdXZZgRS8aEnM81KbYCHRijhd_K52Vo8p9x8LQ" alt="Burst shot 1" class="w-full h-24 object-cover rounded-sm border border-amethyst/20" data-stitch-original-src="036a57ad776628cb===../../images/photo_coastal_cliff.jpg">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB3WctJlQPtKInISTfXgFUPD_AaW27z3EU_EZBiZeTPo2zuCMaCkhjoMbqLdAbP45fsh45Y6WdABPtN_DM--ejOhu5R8HwYocP5405wjEi3ax-2CIpBdP2qxatoVZImZ-UIjY17zveaciReu3aOdaJcPEtLA6kRjdEOt7XM9fDVRE9HOkXgwXYVhqJnN5dimD9DgI9OVBg7e0_1s8nbYKWXFRdXZZgRS8aEnM81KbYCHRijhd_K52Vo8p9x8LQ" alt="Burst shot 2" class="w-full h-24 object-cover rounded-sm border border-outline-variant opacity-80" data-stitch-original-src="036a57ad776628cb===../../images/photo_coastal_cliff.jpg">
+          </div>
+
+          <footer class="flex items-center justify-between gap-gutter-sm">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">12 near-identical shots</span>
+            <button type="button" class="min-h-[44px] px-gutter-lg rounded-full bg-surface-container-high text-on-surface font-body text-label-lg hover:bg-primary transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Review 12</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- Storage Breakdown Card -->
+        <article class="rounded-lg bg-surface/80 backdrop-blur-xl border border-amethyst/20 p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Storage Breakdown</h3>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-electric-blue tabular-nums">18.4 GB</span>
+          </header>
+
+          <!-- Segmented Bar -->
+          <div class="h-3 w-full rounded-full bg-surface-container-high overflow-hidden flex gap-0.5">
+            <div class="h-full w-[45%] bg-sapphire"></div>
+            <div class="h-full w-[28%] bg-amethyst"></div>
+            <div class="h-full w-[17%] bg-hdr-raw"></div>
+            <div class="h-full w-[10%] bg-local-offline"></div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-sm">
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-full bg-sapphire"></span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">Photos 8.2 GB</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-full bg-amethyst"></span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">Videos 5.1 GB</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-full bg-hdr-raw"></span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">RAW 3.2 GB</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="w-2.5 h-2.5 rounded-full bg-local-offline"></span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">Screens 1.9 GB</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Offline Geocoding Status Pill -->
+        <div class="rounded-full bg-local-offline/15 border border-local-offline/40 px-gutter-lg py-gutter-sm flex items-center justify-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[18px] text-local-offline">public_off</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-local-offline">GeoNames ready • 0 network calls</span>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Persistent 4-Tab Floating Bottom Navigation Bar -->
+    <nav aria-label="Primary navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[398px] rounded-full bg-surface/85 backdrop-blur-xl border border-amethyst/20 p-1.5 grid grid-cols-4 gap-1">
+      <a href="../photos-timeline/PhotosTimeline.html" class="min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]">photo_library</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Photos</span>
+      </a>
+      <a href="../albums-folders/AlbumsFolders.html" class="min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]">folder_copy</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Albums</span>
+      </a>
+      <a href="../search-cleanup/SearchCleanup.html" class="min-h-[44px] rounded-full bg-gradient-to-r from-sapphire to-amethyst text-canvas flex flex-col items-center justify-center gap-0.5">
+        <span class="material-symbols-outlined text-[20px]">search</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Search</span>
+      </a>
+      <a href="../vault-lock/VaultLock.html" class="min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]">lock</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Vault</span>
+      </a>
+    </nav>
+
+  </div>
+
+
+</body></html>

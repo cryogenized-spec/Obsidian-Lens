@@ -1,0 +1,209 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Encrypted Vault Lock | Obsidian Lens</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="0c6e7522aa7862f4===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'canvas': '#070812',
+        'surface': '#0F1224',
+        'surface-container': '#161B27',
+        'surface-container-high': '#1E2436',
+        'on-surface': '#F1EFFF',
+        'on-surface-variant': '#AAAAB8',
+        'outline': '#5D5D6A',
+        'outline-variant': '#2B303C',
+        'primary': '#2563EB',
+        'on-primary': '#FEFBFF',
+        'sapphire': '#3B82F6',
+        'amethyst': '#A855F7',
+        'electric-blue': '#60A5FA',
+        'local-offline': '#10B981',
+        'on-local-offline': '#070812',
+        'vault-locked': '#A855F7',
+        'on-vault-locked': '#070812',
+        'hdr-raw': '#F59E0B',
+        'on-hdr-raw': '#070812',
+        'trash-warning': '#EF4444',
+        'on-trash-warning': '#070812',
+        'pure-black': '#000000',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'grid-gutter': '2px',
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Syne"', 'sans-serif'],
+        'headline': ['"Syne"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '500' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-canvas text-on-surface font-body min-h-screen antialiased">
+  <div class="relative max-w-[430px] mx-auto min-h-screen bg-canvas flex flex-col justify-between px-page-margin pt-gutter-lg pb-28">
+
+    <!-- Top Keystore Badge -->
+    <header class="flex items-center justify-between">
+      <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Vault</h1>
+      <span class="min-h-[32px] px-gutter-md py-gutter-xs rounded-full bg-canvas border border-vault-locked/50 text-vault-locked font-mono text-mono-sm inline-flex items-center gap-gutter-xs">
+        <span class="material-symbols-outlined text-[14px]">enhanced_encryption</span>
+        <span data-design-text-token="mono-sm">AES-256-GCM</span>
+      </span>
+    </header>
+
+    <!-- Biometric Prompt & PIN Dots -->
+    <main class="flex flex-col items-center gap-gutter-xl my-auto py-gutter-lg">
+      <div class="flex flex-col items-center gap-gutter-md text-center">
+        <div class="w-20 h-20 rounded-full bg-surface/80 border border-amethyst/30 flex items-center justify-center">
+          <span class="material-symbols-outlined text-[40px] text-vault-locked">fingerprint</span>
+        </div>
+        <div>
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Hardware-Backed Vault</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant mt-1">Touch sensor or enter 4-digit PIN</p>
+        </div>
+      </div>
+
+      <!-- PIN Dots -->
+      <div id="pinDots" class="flex items-center gap-gutter-md">
+        <span class="w-3.5 h-3.5 rounded-full bg-amethyst"></span>
+        <span class="w-3.5 h-3.5 rounded-full bg-amethyst"></span>
+        <span class="w-3.5 h-3.5 rounded-full border border-outline bg-surface-container"></span>
+        <span class="w-3.5 h-3.5 rounded-full border border-outline bg-surface-container"></span>
+      </div>
+
+      <!-- Clean PIN Fallback Keypad -->
+      <div class="grid grid-cols-3 gap-gutter-md w-full max-w-[280px]">
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">1</button>
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">2</button>
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">3</button>
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">4</button>
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">5</button>
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">6</button>
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">7</button>
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">8</button>
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">9</button>
+        <button type="button" aria-label="Use biometric sensor" class="min-h-[56px] rounded-full bg-surface-container border border-amethyst/20 text-vault-locked flex items-center justify-center hover:bg-surface-container-high">
+          <span class="material-symbols-outlined text-[24px]">fingerprint</span>
+        </button>
+        <button type="button" class="pin-key min-h-[56px] rounded-full bg-surface/80 border border-amethyst/20 font-mono text-headline-md text-on-surface hover:bg-surface-container-high active:scale-95 transition-transform">0</button>
+        <button id="backspaceBtn" type="button" aria-label="Delete digit" class="min-h-[56px] rounded-full bg-surface-container border border-amethyst/20 text-on-surface-variant flex items-center justify-center hover:bg-surface-container-high">
+          <span class="material-symbols-outlined text-[22px]">backspace</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Persistent 4-Tab Floating Bottom Navigation Bar -->
+    <nav aria-label="Primary navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[398px] rounded-full bg-surface/85 backdrop-blur-xl border border-amethyst/20 p-1.5 grid grid-cols-4 gap-1">
+      <a href="../photos-timeline/PhotosTimeline.html" class="min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]">photo_library</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Photos</span>
+      </a>
+      <a href="../albums-folders/AlbumsFolders.html" class="min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]">folder_copy</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Albums</span>
+      </a>
+      <a href="../search-cleanup/SearchCleanup.html" class="min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface flex flex-col items-center justify-center gap-0.5 transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]">search</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Search</span>
+      </a>
+      <a href="../vault-lock/VaultLock.html" class="min-h-[44px] rounded-full bg-gradient-to-r from-sapphire to-amethyst text-canvas flex flex-col items-center justify-center gap-0.5">
+        <span class="material-symbols-outlined text-[20px]">lock</span>
+        <span data-design-text-token="label-md" class="font-body text-label-md">Vault</span>
+      </a>
+    </nav>
+
+  </div>
+
+  <script>
+    let pinCount = 2;
+    const dots = document.querySelectorAll('#pinDots span');
+    function renderDots() {
+      dots.forEach((d, idx) => {
+        if (idx < pinCount) {
+          d.classList.add('bg-amethyst');
+          d.classList.remove('border', 'border-outline', 'bg-surface-container');
+        } else {
+          d.classList.remove('bg-amethyst');
+          d.classList.add('border', 'border-outline', 'bg-surface-container');
+        }
+      });
+    }
+    document.querySelectorAll('.pin-key').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (pinCount < 4) {
+          pinCount++;
+          renderDots();
+        }
+      });
+    });
+    document.getElementById('backspaceBtn').addEventListener('click', () => {
+      if (pinCount > 0) {
+        pinCount--;
+        renderDots();
+      }
+    });
+  </script>
+
+
+</body></html>
