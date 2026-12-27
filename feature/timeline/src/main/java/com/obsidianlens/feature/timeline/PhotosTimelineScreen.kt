@@ -97,6 +97,7 @@ fun PhotosTimelineScreen(
     onTriggerDeltaSync: () -> Unit,
     onMemoryClick: (MemoryCardData) -> Unit,
     onCreateCollage: () -> Unit,
+    onCreateDocument: () -> Unit,
     onMediaClick: (MediaItem) -> Unit,
 ) {
     val gridState = rememberLazyGridState()
@@ -266,11 +267,13 @@ fun PhotosTimelineScreen(
                                 onToggleMemories = onToggleMemories,
                                 onMemoryClick = onMemoryClick,
                             )
-                            TextButton(
-                                onClick = onCreateCollage,
-                                modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp)
-                                    .testTag("timeline_create_collage"),
-                            ) { Text("Create collage") }
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = onCreateCollage,
+                                    modifier = Modifier.testTag("timeline_create_collage")) { Text("Create collage") }
+                                TextButton(onClick = onCreateDocument,
+                                    modifier = Modifier.testTag("timeline_create_document")) { Text("Document studio") }
+                            }
                         }
                     }
 

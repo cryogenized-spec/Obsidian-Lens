@@ -65,6 +65,8 @@ import com.obsidianlens.core.mediaindex.MediaPermissions
 import com.obsidianlens.feature.editor.MinimalEditorScreen
 import com.obsidianlens.feature.editor.StickerEditorScreen
 import com.obsidianlens.feature.editor.CollageEditorScreen
+import com.obsidianlens.feature.editor.PrivacyBrushScreen
+import com.obsidianlens.feature.editor.DocumentStudioScreen
 import com.obsidianlens.feature.searchmap.SearchCleanupScreen
 import com.obsidianlens.feature.timeline.AlbumDetailScreen
 import com.obsidianlens.feature.timeline.AlbumsScreen
@@ -81,12 +83,16 @@ private object AppRoutes {
     const val EDITOR = "editor/{mediaId}"
     const val STICKER = "sticker/{mediaId}"
     const val COLLAGE = "collage?mediaId={mediaId}"
+    const val PRIVACY = "privacy/{mediaId}"
+    const val DOCUMENT = "document?mediaId={mediaId}"
     const val ALBUM_DETAIL = "album_detail/{albumKey}"
 
     fun viewer(mediaId: String) = "viewer/${Uri.encode(mediaId)}"
     fun editor(mediaId: String) = "editor/${Uri.encode(mediaId)}"
     fun sticker(mediaId: String) = "sticker/${Uri.encode(mediaId)}"
     fun collage(mediaId: String = "") = "collage?mediaId=${Uri.encode(mediaId)}"
+    fun privacy(mediaId: String) = "privacy/${Uri.encode(mediaId)}"
+    fun document(mediaId: String = "") = "document?mediaId=${Uri.encode(mediaId)}"
     fun albumDetail(albumKey: String) = "album_detail/${Uri.encode(albumKey)}"
 }
 
@@ -307,6 +313,7 @@ private fun ObsidianLensNavShell(
                         },
                         onTriggerDeltaSync = viewModel::triggerManualDeltaSync,
                         onCreateCollage = { navController.navigate(AppRoutes.collage()) },
+                        onCreateDocument = { navController.navigate(AppRoutes.document()) },
                         onMemoryClick = { memory ->
                             if (memory.isCleanupTarget) {
                                 navigateToTab(ObsidianNavTab.SEARCH)
@@ -503,6 +510,16 @@ private fun ObsidianLensNavShell(
                                 active.contentUri?.startsWith("content://") == true
                             ) navController.navigate(AppRoutes.collage(active.id))
                         },
+                        onPrivacyBrush = { active ->
+                            if (!active.isInVault && !active.isTrashed && !active.isVideo &&
+                                active.contentUri?.startsWith("content://") == true
+                            ) navController.navigate(AppRoutes.privacy(active.id))
+                        },
+                        onMakeDocument = { active ->
+                            if (!active.isInVault && !active.isTrashed && !active.isVideo &&
+                                active.contentUri?.startsWith("content://") == true
+                            ) navController.navigate(AppRoutes.document(active.id))
+                        },
                         onToggleFavorite = { active ->
                             viewModel.toggleFavorite(active.id)
                         },
@@ -522,6 +539,33 @@ private fun ObsidianLensNavShell(
                             navController.popBackStack()
                         },
                     )
+                }
+
+                composable(
+                    route = AppRoutes.PRIVACY,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = uiState.items.find { it.id == mediaId }
+                    val uri = item?.takeIf { !it.isInVault && !it.isTrashed && !it.isVideo }
+                        ?.contentUri?.takeIf { it.startsWith("content://") }?.let { Uri.parse(it) }
+                    if (uri == null) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                        LaunchedEffect(mediaId) { navController.popBackStack() }
+                    } else PrivacyBrushScreen(uri,
+                        onBack = { navController.popBackStack() },
+                        onSaved = { viewModel.refreshPermissionsAndSync() })
+                }
+
+                composable(
+                    route = AppRoutes.DOCUMENT,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType; defaultValue = "" }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = uiState.items.find { it.id == mediaId }
+                    val uri = item?.takeIf { !it.isInVault && !it.isTrashed && !it.isVideo }
+                        ?.contentUri?.takeIf { it.startsWith("content://") }?.let { Uri.parse(it) }
+                    DocumentStudioScreen(initialUri = uri, onBack = { navController.popBackStack() })
                 }
 
                 composable(

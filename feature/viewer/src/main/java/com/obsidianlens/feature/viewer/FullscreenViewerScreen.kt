@@ -81,6 +81,8 @@ fun FullscreenViewerScreen(
     onEdit: (MediaItem) -> Unit,
     onMakeSticker: (MediaItem) -> Unit,
     onMakeCollage: (MediaItem) -> Unit,
+    onPrivacyBrush: (MediaItem) -> Unit,
+    onMakeDocument: (MediaItem) -> Unit,
     onToggleFavorite: (MediaItem) -> Unit,
     onTrash: (MediaItem) -> Unit,
     onAddTag: (String, String) -> Unit,
@@ -456,6 +458,16 @@ fun FullscreenViewerScreen(
                                     text = { Text("Make collage") },
                                     onClick = { showEditMenu = false; onMakeCollage(activeItem) },
                                     modifier = Modifier.testTag("viewer_make_collage"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Privacy brush") },
+                                    onClick = { showEditMenu = false; onPrivacyBrush(activeItem) },
+                                    modifier = Modifier.testTag("viewer_privacy_brush"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Document studio") },
+                                    onClick = { showEditMenu = false; onMakeDocument(activeItem) },
+                                    modifier = Modifier.testTag("viewer_document_studio"),
                                 )
                             }
                         }
