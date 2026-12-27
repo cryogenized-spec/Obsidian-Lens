@@ -331,7 +331,7 @@ class RoomMediaIndexRepository(
         if (entityId != null) {
             withContext(Dispatchers.IO) {
                 if (!newUri.isNullOrBlank()) {
-                    dao.updateUriAndInVault(entityId, newUri, isInVault)
+                    check(dao.updateUriAndInVault(entityId, newUri, isInVault) == 1) { "Media index row not found" }
                 } else {
                     dao.updateInVault(entityId, isInVault)
                 }

@@ -59,6 +59,10 @@ class VaultEncryptedCoilFetcher(
             decodeEncryptedImageBitmap(store, mediaId, reqW, reqH)
         } ?: throw IOException("Failed to decrypt vault media for $mediaId")
 
+        if (!store.isVaultUnlocked()) {
+            bitmap.recycle()
+            throw SecurityException("Vault locked during decode")
+        }
         currentCoroutineContext().ensureActive()
         ImageFetchResult(
             image = bitmap.asImage(),
@@ -74,16 +78,18 @@ class VaultEncryptedCoilFetcher(
         reqH: Int,
     ): Bitmap? {
         val plaintext = store.decryptSmallMediaBytes(mediaId) ?: return null
-        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(plaintext, 0, plaintext.size, boundsOpts)
-        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
-
-        val sampleSize = computeInSampleSize(boundsOpts.outWidth, boundsOpts.outHeight, reqW, reqH)
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+        return try {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(plaintext, 0, plaintext.size, boundsOpts)
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
+            val sampleSize = computeInSampleSize(boundsOpts.outWidth, boundsOpts.outHeight, reqW, reqH)
+            BitmapFactory.decodeByteArray(plaintext, 0, plaintext.size, BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            })
+        } finally {
+            plaintext.fill(0)
         }
-        return BitmapFactory.decodeByteArray(plaintext, 0, plaintext.size, decodeOpts)
     }
 
     private fun decodeEncryptedVideoFrame(

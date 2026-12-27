@@ -171,9 +171,7 @@ private fun ObsidianLensNavShell(
                 Lifecycle.Event.ON_RESUME -> viewModel.refreshPermissionsAndSync()
                 Lifecycle.Event.ON_STOP -> {
                     // Automatically re-lock Vault and purge decrypted RAM caches whenever app backgrounds
-                    if (viewModel.uiState.value.vaultLockState.isUnlocked) {
-                        viewModel.lockVault()
-                    }
+                    viewModel.lockVault()
                 }
                 else -> Unit
             }
@@ -427,7 +425,13 @@ private fun ObsidianLensNavShell(
             ) { entry ->
                 val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
                 val item = viewModel.findItemById(mediaId)
-                val viewerCollection = remember(item?.isInVault, item?.isTrashed, uiState.items) {
+                // Dispose the viewer/player instead of merely clearing Coil's memory cache.
+                if (item == null || (item.isInVault && !uiState.vaultLockState.isUnlocked)) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                    LaunchedEffect(mediaId) { navController.popBackStack() }
+                    return@composable
+                }
+                val viewerCollection = remember(item.isInVault, item.isTrashed, uiState.items) {
                     when {
                         item?.isInVault == true -> vaultItems
                         item?.isTrashed == true -> trashItems
@@ -455,7 +459,8 @@ private fun ObsidianLensNavShell(
                         }
                     },
                     onEdit = { active ->
-                        navController.navigate(AppRoutes.editor(active.id))
+                        if (active.isInVault) viewModel.onVaultAuthMessage("Restore Vault media before editing")
+                        else navController.navigate(AppRoutes.editor(active.id))
                     },
                     onToggleFavorite = { active ->
                         viewModel.toggleFavorite(active.id)
@@ -480,8 +485,8 @@ private fun ObsidianLensNavShell(
                 arguments = listOf(navArgument("mediaId") { type = NavType.StringType }),
             ) { entry ->
                 val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
-                val item = viewModel.findItemById(mediaId) ?: visibleTimelineItems.firstOrNull()
-                if (item != null) {
+                val item = viewModel.findItemById(mediaId)
+                if (item != null && !item.isInVault) {
                     MinimalEditorScreen(
                         item = item,
                         onCancel = { navController.popBackStack() },

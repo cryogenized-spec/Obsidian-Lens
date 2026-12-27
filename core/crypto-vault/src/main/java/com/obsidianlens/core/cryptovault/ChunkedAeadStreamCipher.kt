@@ -243,11 +243,13 @@ object ChunkedAeadStreamCipher {
 class ChunkedAeadRandomAccessReader(
     file: File,
     private val dek: SecretKey,
+    private val onClosed: (ChunkedAeadRandomAccessReader) -> Unit = {},
 ) : Closeable {
 
     private val raf = RandomAccessFile(file, "r")
     val header: ChunkedAeadHeader
 
+    private var closed = false
     private var cachedChunkIndex: Int = -1
     private var cachedPlaintextChunk: ByteArray = ByteArray(0)
     private var currentPlaintextPos: Long = 0L
@@ -266,14 +268,18 @@ class ChunkedAeadRandomAccessReader(
     val totalPlaintextLength: Long
         get() = header.totalPlaintextLength
 
+    @Synchronized
     fun seek(plaintextPosition: Long) {
+        if (closed) throw java.io.IOException("Vault reader closed")
         require(plaintextPosition in 0L..header.totalPlaintextLength) {
             "Seek position $plaintextPosition out of bounds [0, ${header.totalPlaintextLength}]"
         }
         currentPlaintextPos = plaintextPosition
     }
 
+    @Synchronized
     fun read(dest: ByteArray, offset: Int, length: Int): Int {
+        if (closed) throw java.io.IOException("Vault reader closed")
         if (length == 0) return 0
         if (currentPlaintextPos >= header.totalPlaintextLength) return -1
 
@@ -331,10 +337,13 @@ class ChunkedAeadRandomAccessReader(
         return decrypted
     }
 
+    @Synchronized
     override fun close() {
+        if (closed) return
+        closed = true
         cachedPlaintextChunk.fill(0)
         cachedPlaintextChunk = ByteArray(0)
         cachedChunkIndex = -1
-        raf.close()
+        try { raf.close() } finally { onClosed(this) }
     }
 }

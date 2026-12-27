@@ -164,11 +164,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     private val densityCycle = listOf(2, 3, 4, 5)
     private var ftsSearchJob: Job? = null
+    private var pendingVaultImports: List<Uri> = emptyList()
 
     init {
         repository.items
             .onEach { list ->
-                val clusters = DuplicateClusterEngine.clusterItems(list)
+                val clusters = withContext(Dispatchers.Default) { DuplicateClusterEngine.clusterItems(list) }
                 _uiState.update { state ->
                     state.copy(
                         items = list,
@@ -218,7 +219,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             .launchIn(viewModelScope)
 
         vaultSession.state
-            .onEach { lock -> _uiState.update { it.copy(vaultLockState = lock) } }
+            .onEach { lock ->
+                _uiState.update { it.copy(vaultLockState = lock) }
+                if (lock.isUnlocked && pendingVaultImports.isNotEmpty()) {
+                    val pending = pendingVaultImports
+                    pendingVaultImports = emptyList()
+                    importPickedUris(pending, intoVault = true)
+                }
+            }
             .launchIn(viewModelScope)
 
         encryptedDataStore.settingsFlow
@@ -281,13 +289,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshPermissionsAndSync(forceFullReconcile: Boolean = false) {
         val evaluated = MediaPermissions.evaluate(getApplication())
+        val previous = _uiState.value.permissionState
         _uiState.update { it.copy(permissionState = evaluated) }
         if (evaluated.canReadMedia) {
             viewModelScope.launch {
                 repository.syncIncremental(
                     permissionState = evaluated,
                     latestSelectionOnly = false,
-                    forceFullReconcile = forceFullReconcile,
+                    forceFullReconcile = forceFullReconcile || previous != evaluated || evaluated.accessLevel == MediaAccessLevel.PARTIAL,
                 )
             }
         }
@@ -305,7 +314,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
 
-            val useLatestSelection = evaluated.accessLevel == MediaAccessLevel.PARTIAL && wasPartialBefore
+            val useLatestSelection = false // Reconcile revoked selections as well as newly granted items.
             val status = repository.syncIncremental(
                 permissionState = evaluated,
                 latestSelectionOnly = useLatestSelection,
@@ -547,14 +556,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         // Encrypted Vault item: wipe encrypted .obsv file before removing index row
         if (VaultEncryptedMediaDataSource.isVaultUri(uriStr) || target?.isInVault == true) {
             viewModelScope.launch {
-                val removed = vaultMediaStore.removeVaultFile(mediaId)
-                repository.deletePermanently(setOf(mediaId))
+                if (!vaultMediaStore.isVaultUnlocked()) {
+                    _uiState.update { it.copy(snackbarMessage = "Unlock Vault before deleting media") }
+                    return@launch
+                }
+                val removed = runCatching { vaultMediaStore.removeVaultFile(mediaId) }.getOrDefault(false)
+                if (removed) repository.deletePermanently(setOf(mediaId))
                 _uiState.update {
                     it.copy(
                         snackbarMessage = if (removed) {
-                            "Permanently wiped encrypted Vault file"
+                            "Deleted encrypted Vault file"
                         } else {
-                            "Removed Vault index entry (encrypted file already absent)"
+                            "Vault deletion failed — index entry retained"
                         },
                     )
                 }
@@ -654,6 +667,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun moveToVault(mediaId: String) {
+        if (!vaultMediaStore.isVaultUnlocked()) {
+            _uiState.update { it.copy(snackbarMessage = "Unlock Vault before importing media") }
+            return
+        }
         val target = _uiState.value.items.find { it.id == mediaId }
         val sourceUriStr = target?.contentUri
         if (target == null || sourceUriStr.isNullOrBlank()) {
@@ -738,7 +755,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
 
             _uiState.update {
-                it.copy(snackbarMessage = "Encrypted into Vault (64 KB Chunked AES-256-GCM)")
+                it.copy(snackbarMessage = "Encrypted into Vault — original remains in source storage")
             }
         }
     }
@@ -763,18 +780,31 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
                     return@launch
                 }
-                repository.persistUriAndVaultState(
-                    id = mediaId,
-                    newUri = restored.restoredUri.toString(),
-                    isInVault = false,
-                )
+                try {
+                    repository.persistUriAndVaultState(
+                        id = mediaId,
+                        newUri = restored.restoredUri.toString(),
+                        isInVault = false,
+                    )
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    _uiState.update { it.copy(snackbarMessage = "Restored copy exported; Vault retained because index update failed") }
+                    return@launch
+                }
+                val removed = runCatching { vaultMediaStore.removeVaultFile(mediaId) }.getOrDefault(false)
                 _uiState.update {
-                    it.copy(snackbarMessage = "Restored ${restored.fileName} to gallery & wiped encrypted copy")
+                    it.copy(snackbarMessage = if (removed) "Restored ${restored.fileName} to gallery"
+                        else "Restored ${restored.fileName}; encrypted copy retained (cleanup failed)")
                 }
                 refreshPermissionsAndSync()
             } else {
-                repository.persistInVault(mediaId, false)
-                _uiState.update { it.copy(snackbarMessage = "Removed preview item from Vault") }
+                val item = findItemById(mediaId)
+                if (item?.contentUri == null && item != null) {
+                    repository.persistInVault(mediaId, false)
+                    _uiState.update { it.copy(snackbarMessage = "Removed preview item from Vault") }
+                } else {
+                    _uiState.update { it.copy(snackbarMessage = "Encrypted file unavailable — Vault record retained") }
+                }
             }
         }
     }
@@ -785,6 +815,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     ) {
         val stripExif = _uiState.value.stripExifOnShare
         viewModelScope.launch {
+            if (item.isInVault && !vaultMediaStore.isVaultUnlocked()) {
+                _uiState.update { it.copy(snackbarMessage = "Unlock Vault to share") }
+                return@launch
+            }
             val result = PrivacyShareSanitizer.prepareShareFile(
                 context = getApplication(),
                 sourceUri = item.contentUri?.let(Uri::parse),
@@ -795,15 +829,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 stripExif = stripExif,
             )
             _uiState.update { it.copy(snackbarMessage = result.summaryMessage) }
-            onReady(result)
+            if (!item.isInVault || vaultMediaStore.isVaultUnlocked()) onReady(result)
         }
     }
 
     fun saveEditedCopy(sourceId: String, adjustments: EditAdjustments) {
         val source = _uiState.value.items.find { it.id == sourceId } ?: return
+        if (source.isInVault) {
+            _uiState.update { it.copy(snackbarMessage = "Restore Vault media before editing") }
+            return
+        }
         val sourceUri = source.contentUri?.let { Uri.parse(it) }
 
-        if (source.id.startsWith("ms_")) {
+        if (sourceUri != null) {
             viewModelScope.launch {
                 val export = LosslessMediaEditor.renderEditedCopy(
                     context = getApplication(),
@@ -824,7 +862,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     export.success && export.mode == EditExportMode.LOSSLESS_EXIF_ORIENTATION ->
                         export.outputLabel
                     export.success -> export.outputLabel
-                    else -> "Saved non-destructive adjustments to local index"
+                    else -> export.errorMessage ?: "Edit export failed"
                 }
                 _uiState.update { it.copy(snackbarMessage = msg) }
                 refreshPermissionsAndSync()
@@ -892,6 +930,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun importPickedUris(uris: List<Uri>, intoVault: Boolean = false) {
         if (uris.isEmpty()) return
+        if (intoVault && !vaultMediaStore.isVaultUnlocked()) {
+            pendingVaultImports = uris.toList()
+            _uiState.update { it.copy(snackbarMessage = "Unlock Vault to import selected media; originals are untouched") }
+            return
+        }
         val app = getApplication<Application>()
         viewModelScope.launch {
             var successCount = 0
@@ -1156,18 +1199,37 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun cleanupDuplicates() {
-        val state = _uiState.value
-        val duplicateIdsToTrash = state.duplicateClusters
-            .flatMap { cluster -> cluster.duplicateItems.map { it.id } }
-            .distinct()
+        val clusters = _uiState.value.duplicateClusters
         _uiState.update { it.copy(showDuplicateSheet = false) }
-        if (duplicateIdsToTrash.isEmpty()) {
-            _uiState.update {
-                it.copy(snackbarMessage = "No verified perceptual duplicates found — run local scan first")
+        viewModelScope.launch {
+            val duplicateIdsToTrash = withContext(Dispatchers.IO) {
+                val resolver = getApplication<Application>().contentResolver
+                fun digest(item: MediaItem): ByteArray? = runCatching {
+                    val uri = item.contentUri?.let(Uri::parse) ?: return@runCatching null
+                    if (item.isInVault || item.isTrashed || uri.scheme != "content") return@runCatching null
+                    val hash = java.security.MessageDigest.getInstance("SHA-256")
+                    resolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            hash.update(buffer, 0, n)
+                        }
+                        hash.digest()
+                    }
+                }.getOrNull()
+                clusters.flatMap { cluster ->
+                    val master = digest(cluster.masterItem) ?: return@flatMap emptyList<String>()
+                    cluster.duplicateItems.filter { item ->
+                        item.contentUri != cluster.masterItem.contentUri &&
+                            digest(item)?.contentEquals(master) == true
+                    }.map { it.id }
+                }.distinct()
             }
-            return
+            if (duplicateIdsToTrash.isEmpty()) {
+                _uiState.update { it.copy(snackbarMessage = "No byte-identical copies found; similar photos retained") }
+            } else requestTrashBatch(duplicateIdsToTrash, isTrashed = true)
         }
-        requestTrashBatch(duplicateIdsToTrash, isTrashed = true)
     }
 
     fun triggerLocalIntelligenceScan() {
@@ -1254,6 +1316,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun lockVault() {
         vaultSession.lock()
+        _uiState.update { it.copy(vaultLockState = vaultSession.state.value) }
         runCatching {
             SingletonImageLoader.get(getApplication()).memoryCache?.clear()
         }

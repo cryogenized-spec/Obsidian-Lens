@@ -70,7 +70,7 @@ class EncryptedVaultDataStore(
     }
 
     val vaultManifestFlow: Flow<List<VaultMediaRecord>> = dataStore.data.map { prefs ->
-        parseManifestJson(decryptString(prefs, KEY_VAULT_MANIFEST))
+        parseManifestJson(readManifestString(prefs))
     }
 
     suspend fun setStripExifOnShare(enabled: Boolean) {
@@ -123,20 +123,25 @@ class EncryptedVaultDataStore(
 
     suspend fun readVaultManifest(): List<VaultMediaRecord> {
         val prefs = dataStore.data.first()
-        return parseManifestJson(decryptString(prefs, KEY_VAULT_MANIFEST))
+        return parseManifestJson(readManifestString(prefs))
     }
 
     suspend fun upsertVaultRecord(record: VaultMediaRecord) {
-        val existing = readVaultManifest().filterNot { it.mediaId == record.mediaId }
-        val updated = listOf(record) + existing
-        writeEncryptedEntry(KEY_VAULT_MANIFEST, serializeManifestJson(updated))
+        dataStore.edit { prefs ->
+            val existing = parseManifestJson(readManifestString(prefs)).filterNot { it.mediaId == record.mediaId }
+            prefs[KEY_VAULT_MANIFEST] = encryptString(KEY_VAULT_MANIFEST, serializeManifestJson(listOf(record) + existing))
+        }
     }
 
     suspend fun removeVaultRecord(mediaId: String): VaultMediaRecord? {
-        val current = readVaultManifest()
-        val removed = current.find { it.mediaId == mediaId } ?: return null
-        val remaining = current.filterNot { it.mediaId == mediaId }
-        writeEncryptedEntry(KEY_VAULT_MANIFEST, serializeManifestJson(remaining))
+        var removed: VaultMediaRecord? = null
+        dataStore.edit { prefs ->
+            val current = parseManifestJson(readManifestString(prefs))
+            removed = current.find { it.mediaId == mediaId }
+            if (removed != null) {
+                prefs[KEY_VAULT_MANIFEST] = encryptString(KEY_VAULT_MANIFEST, serializeManifestJson(current.filterNot { it.mediaId == mediaId }))
+            }
+        }
         return removed
     }
 
@@ -147,6 +152,15 @@ class EncryptedVaultDataStore(
     }
 
     private suspend fun writeEncryptedEntry(key: Preferences.Key<String>, plaintext: String) {
+        val encoded = encryptString(key, plaintext)
+        dataStore.edit { prefs -> prefs[key] = encoded }
+    }
+
+    private fun readManifestString(prefs: Preferences): String? =
+        if (prefs[KEY_VAULT_MANIFEST] == null) null else
+            checkNotNull(decryptString(prefs, KEY_VAULT_MANIFEST)) { "Vault manifest unreadable; refusing to overwrite" }
+
+    private fun encryptString(key: Preferences.Key<String>, plaintext: String): String {
         val secretKey = keyProvider.getOrCreateSettingsKey()
         val aad = key.name.toByteArray(Charsets.UTF_8)
         val envelope = VaultKeystoreManager.encryptEnvelope(
@@ -154,10 +168,7 @@ class EncryptedVaultDataStore(
             secretKey = secretKey,
             aad = aad,
         )
-        val encoded = encodeB64(envelope)
-        dataStore.edit { prefs ->
-            prefs[key] = encoded
-        }
+        return encodeB64(envelope)
     }
 
     private fun decryptString(prefs: Preferences, key: Preferences.Key<String>): String? {
@@ -207,7 +218,7 @@ class EncryptedVaultDataStore(
 
     private fun parseManifestJson(json: String?): List<VaultMediaRecord> {
         if (json.isNullOrBlank()) return emptyList()
-        return runCatching {
+        return run {
             val array = JSONArray(json)
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
@@ -234,7 +245,7 @@ class EncryptedVaultDataStore(
                     )
                 }
             }
-        }.getOrDefault(emptyList())
+        }
     }
 
     private fun encodeB64(bytes: ByteArray): String =

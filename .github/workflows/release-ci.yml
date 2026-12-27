@@ -33,7 +33,9 @@ jobs:
           if [ -n "$SDKMANAGER" ]; then
             echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
             yes | "$SDKMANAGER" --licenses >/dev/null || true
-            "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1" || true
+            "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1"
+            test -f "$SDK_ROOT/platforms/android-37/android.jar"
+            test -x "$SDK_ROOT/build-tools/37.0.0/apksigner"
           else
             echo "ERROR: sdkmanager not found under $SDK_ROOT" >&2
             exit 1
@@ -43,9 +45,12 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Run release verifier regression tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
       - name: Run Edge-Case QA Matrix & Multi-Module Unit Tests
         run: |
-          ./gradlew \
+          ./gradlew --no-configuration-cache \
             :app:testDebugUnitTest \
             :core:media-index:testDebugUnitTest \
             :core:decoders:testDebugUnitTest \
@@ -90,11 +95,11 @@ jobs:
 
       - name: Enforce Libre Size Gate (<= 12 MB), Zero INTERNET, Signature & 16 KB ELF Alignment
         run: |
-          LIBRE_ARM64=$(ls release-artifacts/libre/*arm64-v8a*.apk | head -n 1)
-          python3 scripts/verify_release_apk.py "$LIBRE_ARM64" \
-            --edition libre \
-            --max-mb 12 \
-            --expected-abi arm64-v8a
+          for abi in arm64-v8a armeabi-v7a; do
+            for apk in release-artifacts/libre/*"$abi"*.apk; do
+              python3 scripts/verify_release_apk.py "$apk" --edition libre --max-mb 12 --expected-abi "$abi"
+            done
+          done
 
       - name: Build Signed Full Release APKs (arm64-v8a & armeabi-v7a, R8 Full Mode)
         run: |
@@ -105,11 +110,11 @@ jobs:
 
       - name: Enforce Full Size Gate (<= 45 MB), Signature & 16 KB ELF Alignment
         run: |
-          FULL_ARM64=$(ls release-artifacts/full/*arm64-v8a*.apk | head -n 1)
-          python3 scripts/verify_release_apk.py "$FULL_ARM64" \
-            --edition full \
-            --max-mb 45 \
-            --expected-abi arm64-v8a
+          for abi in arm64-v8a armeabi-v7a; do
+            for apk in release-artifacts/full/*"$abi"*.apk; do
+              python3 scripts/verify_release_apk.py "$apk" --edition full --max-mb 45 --expected-abi "$abi"
+            done
+          done
 
       - name: Generate Reproducible SHA-256 Checksums
         run: |

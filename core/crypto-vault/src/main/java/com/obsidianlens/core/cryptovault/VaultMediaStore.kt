@@ -10,12 +10,17 @@ import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
+import java.security.MessageDigest
+import java.security.DigestOutputStream
+import java.security.DigestInputStream
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
@@ -54,6 +59,10 @@ class VaultMediaStore(
         keyProvider = keyProvider,
     )
 
+    private val mutations = Mutex()
+    private val sessionMonitor = Any()
+    private val readers = mutableSetOf<ChunkedAeadRandomAccessReader>()
+    private var sessionGeneration = 0L
     private val activeRecords = ConcurrentHashMap<String, VaultMediaRecord>()
 
     @Volatile
@@ -70,21 +79,29 @@ class VaultMediaStore(
     suspend fun refreshUnlockedManifest(
         isUnlocked: Boolean,
         unlockedWithBiometric: Boolean = false,
-    ) = withContext(Dispatchers.IO) {
-        vaultUnlocked = isUnlocked
-        preferBiometricKeyWrapping = isUnlocked && unlockedWithBiometric
-        activeRecords.clear()
-        if (isUnlocked) {
-            encryptedDataStore.readVaultManifest().forEach { record ->
-                activeRecords[record.mediaId] = record
-            }
+    ) {
+        val generation = synchronized(sessionMonitor) { sessionGeneration }
+        val manifest = if (isUnlocked) withContext(Dispatchers.IO) {
+            encryptedDataStore.readVaultManifest()
+        } else emptyList()
+        synchronized(sessionMonitor) {
+            if (generation != sessionGeneration) return
+            activeRecords.clear()
+            manifest.forEach { activeRecords[it.mediaId] = it }
+            preferBiometricKeyWrapping = isUnlocked && unlockedWithBiometric
+            vaultUnlocked = isUnlocked
         }
     }
 
     fun lockAndClearInMemoryState() {
-        vaultUnlocked = false
-        preferBiometricKeyWrapping = false
-        activeRecords.clear()
+        val toClose = synchronized(sessionMonitor) {
+            sessionGeneration++
+            vaultUnlocked = false
+            preferBiometricKeyWrapping = false
+            activeRecords.clear()
+            readers.toList().also { readers.clear() }
+        }
+        toClose.forEach { runCatching { it.close() } }
     }
 
     suspend fun encryptUriIntoVault(
@@ -95,6 +112,8 @@ class VaultMediaStore(
         mimeType: String,
         chunkSizeBytes: Int = ChunkedAeadStreamCipher.DEFAULT_CHUNK_SIZE_BYTES,
     ): VaultMediaRecord? = withContext(Dispatchers.IO) {
+        if (!vaultUnlocked) return@withContext null
+        val biometricWrapping = preferBiometricKeyWrapping
         val resolver = context.contentResolver
         val length = runCatching {
             resolver.openAssetFileDescriptor(sourceUri, "r")?.use { afd ->
@@ -112,29 +131,35 @@ class VaultMediaStore(
                     totalPlaintextLength = length,
                     chunkSizeBytes = chunkSizeBytes,
                     originalMediaUri = sourceUri.toString(),
+                    biometricWrapping = biometricWrapping,
                 )
             }
         } else {
-            // Fallback for streams that don't expose AssetFileDescriptor length: stage via temp file
-            val tempFile = File.createTempFile("vault_stage_", ".tmp", context.cacheDir)
-            try {
-                val copiedBytes = resolver.openInputStream(sourceUri)?.use { input ->
-                    FileOutputStream(tempFile).use { out -> input.copyTo(out) }
-                } ?: return@withContext null
-                if (copiedBytes <= 0L) return@withContext null
-                FileInputStream(tempFile).use { input ->
-                    encryptStreamIntoVault(
-                        mediaId = mediaId,
-                        fileName = fileName,
-                        mimeType = mimeType,
-                        input = input,
-                        totalPlaintextLength = copiedBytes,
-                        chunkSizeBytes = chunkSizeBytes,
-                        originalMediaUri = sourceUri.toString(),
-                    )
-                }
-            } finally {
-                tempFile.delete()
+            // Count without creating a plaintext cache file; reopen and verify input length.
+            val copiedBytes = resolver.openInputStream(sourceUri)?.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                try {
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                    }
+                    total
+                } finally { buffer.fill(0) }
+            } ?: return@withContext null
+            if (copiedBytes <= 0L) return@withContext null
+            resolver.openInputStream(sourceUri)?.use { input ->
+                encryptStreamIntoVault(
+                    mediaId = mediaId,
+                    fileName = fileName,
+                    mimeType = mimeType,
+                    input = input,
+                    totalPlaintextLength = copiedBytes,
+                    chunkSizeBytes = chunkSizeBytes,
+                    originalMediaUri = sourceUri.toString(),
+                    biometricWrapping = biometricWrapping,
+                )
             }
         }
     }
@@ -166,36 +191,48 @@ class VaultMediaStore(
         totalPlaintextLength: Long,
         chunkSizeBytes: Int,
         originalMediaUri: String?,
-    ): VaultMediaRecord {
+        biometricWrapping: Boolean = preferBiometricKeyWrapping,
+    ): VaultMediaRecord = mutations.withLock {
         require(totalPlaintextLength > 0L) { "Cannot encrypt empty media stream for $mediaId" }
         if (!vaultDir.exists()) vaultDir.mkdirs()
         val safeFileName = sanitizeVaultFileName(mediaId)
         val targetFile = resolveConfinedVaultFile(safeFileName)
+        require(!targetFile.exists() && encryptedDataStore.readVaultManifest().none { it.mediaId == mediaId }) {
+            "Vault item already exists; refusing to overwrite it"
+        }
         val tempEncryptedFile = resolveConfinedVaultFile("${safeFileName.removeSuffix(".obsv")}.tmp")
 
         val dek = VaultKeystoreManager.generateRandomDek()
-        val (wrappedDek, usedKeyAlias) = wrapDek(dek, mediaId)
+        val (wrappedDek, usedKeyAlias) = wrapDek(dek, mediaId, biometricWrapping)
 
         try {
+            val sourceDigest = MessageDigest.getInstance("SHA-256")
+            val checkedInput = DigestInputStream(input, sourceDigest)
             FileOutputStream(tempEncryptedFile).use { output ->
                 ChunkedAeadStreamCipher.encryptStream(
-                    input = input,
+                    input = checkedInput,
                     output = output,
                     dek = dek,
                     totalPlaintextLength = totalPlaintextLength,
                     chunkSizeBytes = chunkSizeBytes,
                 )
+                check(checkedInput.read() == -1) { "Source length changed during import" }
+                output.fd.sync()
+            }
+            val verifyDigest = MessageDigest.getInstance("SHA-256")
+            val sink = object : OutputStream() {
+                override fun write(value: Int) { verifyDigest.update(value.toByte()) }
+                override fun write(bytes: ByteArray, offset: Int, length: Int) { verifyDigest.update(bytes, offset, length) }
+            }
+            FileInputStream(tempEncryptedFile).use { encrypted ->
+                val verified = ChunkedAeadStreamCipher.decryptStream(encrypted, sink, dek)
+                check(verified.totalPlaintextLength == totalPlaintextLength &&
+                    MessageDigest.isEqual(sourceDigest.digest(), verifyDigest.digest())) { "Encrypted import verification failed" }
             }
             require(tempEncryptedFile.exists() && tempEncryptedFile.length() > 0L) {
                 "Encrypted output file missing for $mediaId"
             }
-            if (targetFile.exists()) {
-                targetFile.delete()
-            }
-            if (!tempEncryptedFile.renameTo(targetFile)) {
-                tempEncryptedFile.copyTo(targetFile, overwrite = true)
-                tempEncryptedFile.delete()
-            }
+            check(tempEncryptedFile.renameTo(targetFile)) { "Could not commit encrypted media" }
         } catch (t: Throwable) {
             tempEncryptedFile.delete()
             throw t
@@ -214,10 +251,10 @@ class VaultMediaStore(
             originalMediaUri = originalMediaUri,
         )
         encryptedDataStore.upsertVaultRecord(record)
-        if (vaultUnlocked) {
-            activeRecords[mediaId] = record
+        synchronized(sessionMonitor) {
+            if (vaultUnlocked) activeRecords[mediaId] = record
         }
-        return record
+        record
     }
 
     /**
@@ -225,56 +262,70 @@ class VaultMediaStore(
      * [VaultEncryptedMediaDataSource] for streaming 4K locked video playback and
      * Coil encrypted image/video thumbnail loading).
      */
-    fun openRandomAccessReader(mediaId: String): ChunkedAeadRandomAccessReader? {
-        if (!vaultUnlocked) return null
-        val record = activeRecords[mediaId] ?: return null
+    fun openRandomAccessReader(mediaId: String): ChunkedAeadRandomAccessReader? = synchronized(sessionMonitor) {
+        if (!vaultUnlocked) return@synchronized null
+        val record = activeRecords[mediaId] ?: return@synchronized null
         val file = runCatching { resolveConfinedVaultFile(record.encryptedFileName) }.getOrNull()
-            ?: return null
-        if (!file.exists()) return null
-        val dek = unwrapDek(record) ?: return null
-        return runCatching { ChunkedAeadRandomAccessReader(file, dek) }.getOrNull()
+            ?: return@synchronized null
+        if (!file.exists()) return@synchronized null
+        val dek = unwrapDek(record) ?: return@synchronized null
+        runCatching {
+            ChunkedAeadRandomAccessReader(file, dek, onClosed = { reader ->
+                synchronized(sessionMonitor) { readers.remove(reader) }
+            }).also { readers.add(it) }
+        }.getOrNull()
     }
 
     suspend fun decryptSmallMediaBytes(mediaId: String): ByteArray? = withContext(Dispatchers.IO) {
-        if (!vaultUnlocked) return@withContext null
-        val record = activeRecords[mediaId]
-            ?: encryptedDataStore.readVaultManifest().find { it.mediaId == mediaId }
-            ?: return@withContext null
-        val file = runCatching { resolveConfinedVaultFile(record.encryptedFileName) }.getOrNull()
-            ?: return@withContext null
-        if (!file.exists()) return@withContext null
-        val dek = unwrapDek(record) ?: return@withContext null
-
-        val out = ByteArrayOutputStream(record.originalSizeBytes.coerceAtMost(8L * 1024L * 1024L).toInt())
-        FileInputStream(file).use { input ->
-            ChunkedAeadStreamCipher.decryptStream(input, out, dek)
+        val reader = openRandomAccessReader(mediaId) ?: return@withContext null
+        reader.use {
+            // Keep a compressed image bounded; videos use the streaming data source.
+            val length = it.totalPlaintextLength
+            if (length <= 0L || length > 64L * 1024L * 1024L) return@withContext null
+            val bytes = ByteArray(length.toInt())
+            var offset = 0
+            try {
+                while (offset < bytes.size) {
+                    val count = it.read(bytes, offset, bytes.size - offset)
+                    check(count > 0) { "Truncated Vault media" }
+                    offset += count
+                }
+                if (!vaultUnlocked) {
+                    bytes.fill(0)
+                    null
+                } else bytes
+            } catch (e: Exception) {
+                bytes.fill(0)
+                throw e
+            }
         }
-        out.toByteArray()
     }
 
-    /**
-     * Streams authenticated plaintext bytes of [mediaId] directly into [output] without
-     * loading the whole media file into RAM. Returns the exact byte count written.
-     */
+    /** Streams plaintext through a revocable reader, without keeping an entire video in memory. */
     suspend fun decryptToOutputStream(mediaId: String, output: OutputStream): Long =
         withContext(Dispatchers.IO) {
-            if (!vaultUnlocked) throw SecurityException("Vault is locked")
-            val record = activeRecords[mediaId]
-                ?: encryptedDataStore.readVaultManifest().find { it.mediaId == mediaId }
-                ?: throw IllegalStateException("Vault record not found for $mediaId")
-            val file = resolveConfinedVaultFile(record.encryptedFileName)
-            if (!file.exists()) throw IllegalStateException("Encrypted file missing for $mediaId")
-            val dek = unwrapDek(record)
-                ?: throw SecurityException("Unable to unwrap media key — biometric authentication may be required")
-
-            FileInputStream(file).use { input ->
-                ChunkedAeadStreamCipher.decryptStream(input, output, dek).totalPlaintextLength
+            val reader = openRandomAccessReader(mediaId) ?: throw SecurityException("Vault locked or media unavailable")
+            reader.use {
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                try {
+                    while (true) {
+                        val n = it.read(buffer, 0, buffer.size)
+                        if (n < 0) break
+                        output.write(buffer, 0, n)
+                        total += n
+                    }
+                    check(vaultUnlocked && total == it.totalPlaintextLength)
+                    total
+                } finally {
+                    buffer.fill(0)
+                }
             }
         }
 
     /**
-     * Safely restores an encrypted Vault file back to shared MediaStore storage BEFORE
-     * removing the encrypted `.obsv` file and manifest entry.
+     * Exports and verifies media in shared MediaStore storage. Caller must commit the gallery
+     * index before calling removeVaultFile; this method never removes the source.
      *
      * If MediaStore insertion or stream decryption fails, the encrypted file remains
      * completely intact and `null` is returned so zero user data is ever lost.
@@ -331,9 +382,10 @@ class VaultMediaStore(
             ?: return@withContext null
 
         val bytesWritten = try {
+            val digest = MessageDigest.getInstance("SHA-256")
             val count = resolver.openOutputStream(insertedUri)?.use { out ->
                 FileInputStream(encryptedFile).use { input ->
-                    ChunkedAeadStreamCipher.decryptStream(input, out, dek).totalPlaintextLength
+                    ChunkedAeadStreamCipher.decryptStream(input, DigestOutputStream(out, digest), dek).totalPlaintextLength
                 }
             } ?: -1L
 
@@ -346,16 +398,32 @@ class VaultMediaStore(
                 val commitValues = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
-                resolver.update(insertedUri, commitValues, null, null)
+                check(resolver.update(insertedUri, commitValues, null, null) == 1) { "MediaStore publication failed" }
+            }
+            val expectedDigest = digest.digest()
+            val readbackDigest = MessageDigest.getInstance("SHA-256")
+            val readbackLength = resolver.openInputStream(insertedUri)?.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    readbackDigest.update(buffer, 0, n)
+                    total += n
+                }
+                total
+            }
+            check(readbackLength == count && MessageDigest.isEqual(expectedDigest, readbackDigest.digest())) {
+                "Restored media read-back verification failed"
             }
             count
-        } catch (_: Throwable) {
+        } catch (e: Exception) {
             runCatching { resolver.delete(insertedUri, null, null) }
+            if (e is CancellationException) throw e
             return@withContext null
         }
 
-        // Export verified & committed — NOW safely delete the encrypted .obsv file and manifest entry.
-        removeVaultFile(mediaId)
+        // Caller commits the gallery index before removing the encrypted source.
 
         VaultRestoreResult(
             restoredUri = insertedUri,
@@ -382,6 +450,7 @@ class VaultMediaStore(
         if (!encryptedFile.exists()) return@withContext null
         val dek = unwrapDek(record) ?: return@withContext null
 
+        if (destinationFile.exists()) return@withContext null
         val written = try {
             destinationFile.parentFile?.mkdirs()
             FileOutputStream(destinationFile).use { out ->
@@ -399,22 +468,20 @@ class VaultMediaStore(
             return@withContext null
         }
 
-        removeVaultFile(mediaId)
+        if (!removeVaultFile(mediaId)) return@withContext null
         written
     }
 
     suspend fun removeVaultFile(mediaId: String): Boolean = withContext(Dispatchers.IO) {
-        activeRecords.remove(mediaId)
-        val removed = encryptedDataStore.removeVaultRecord(mediaId)
-        val fileName = removed?.encryptedFileName ?: sanitizeVaultFileName(mediaId)
-        runCatching {
-            val file = resolveConfinedVaultFile(fileName)
-            if (file.exists()) {
-                file.delete()
-            } else {
-                true
-            }
-        }.getOrDefault(false)
+        mutations.withLock {
+            val record = encryptedDataStore.readVaultManifest().find { it.mediaId == mediaId }
+                ?: return@withLock false
+            val file = resolveConfinedVaultFile(record.encryptedFileName)
+            if (file.exists() && !file.delete()) return@withLock false
+            encryptedDataStore.removeVaultRecord(mediaId)
+            activeRecords.remove(mediaId)
+            true
+        }
     }
 
     fun hasEncryptedFile(mediaId: String): Boolean {
@@ -424,20 +491,17 @@ class VaultMediaStore(
         return file.exists()
     }
 
-    private fun wrapDek(dek: SecretKey, mediaId: String): Pair<ByteArray, String> {
+    private fun wrapDek(dek: SecretKey, mediaId: String, biometricWrapping: Boolean): Pair<ByteArray, String> {
         val aad = "dek:$mediaId".toByteArray(Charsets.UTF_8)
         // Prefer the OS biometric-gated Keystore key whenever biometric authentication is active
         // (or when the biometric key is usable on this device), recording the exact key alias used.
-        if (preferBiometricKeyWrapping) {
-            val bioAttempt = runCatching {
-                val bioKey = keyProvider.getOrCreateBiometricVaultKey()
-                VaultKeystoreManager.encryptEnvelope(
-                    plaintext = dek.encoded,
-                    secretKey = bioKey,
-                    aad = aad,
-                ) to VaultKeystoreManager.BIOMETRIC_VAULT_KEY_ALIAS
-            }.getOrNull()
-            if (bioAttempt != null) return bioAttempt
+        if (biometricWrapping) {
+            val bioKey = keyProvider.getOrCreateBiometricVaultKey()
+            return VaultKeystoreManager.encryptEnvelope(
+                plaintext = dek.encoded,
+                secretKey = bioKey,
+                aad = aad,
+            ) to VaultKeystoreManager.BIOMETRIC_VAULT_KEY_ALIAS
         }
 
         val settingsKey = keyProvider.getOrCreateSettingsKey()
@@ -450,6 +514,9 @@ class VaultMediaStore(
     }
 
     private fun unwrapDek(record: VaultMediaRecord): SecretKey? = runCatching {
+        check(vaultUnlocked)
+        check(record.wrappedKeyAlias != VaultKeystoreManager.BIOMETRIC_VAULT_KEY_ALIAS ||
+            preferBiometricKeyWrapping) { "Biometric unlock required" }
         val masterKey = keyProvider.getKeyForAlias(record.wrappedKeyAlias)
         val envelope = Base64.decode(record.wrappedDekBase64, Base64.NO_WRAP)
         val rawDek = VaultKeystoreManager.decryptEnvelope(

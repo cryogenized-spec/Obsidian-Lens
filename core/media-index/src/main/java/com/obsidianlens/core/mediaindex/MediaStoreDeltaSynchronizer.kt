@@ -475,12 +475,9 @@ class MediaStoreDeltaSynchronizer(
             null,
         )?.use { c ->
             val colId = c.getColumnIndex(MediaStore.MediaColumns._ID)
-            if (colId >= 0) {
-                while (c.moveToNext()) {
-                    visibleIds.add(c.getLong(colId))
-                }
-            }
-        }
+            if (colId < 0) return
+            while (c.moveToNext()) visibleIds.add(c.getLong(colId))
+        } ?: return
 
         val staleIds = localIds.filter { it !in visibleIds }
         if (staleIds.isNotEmpty()) {

@@ -174,7 +174,7 @@ def run_apkanalyzer_and_apksigner(apk_path: str, edition: str, failures: list[st
                             "LIBRE PRIVACY GATE FAILED (apkanalyzer): android.permission.INTERNET present"
                         )
     else:
-        print("INFO: apkanalyzer binary not on PATH; using strict built-in APK verifier.")
+        failures.append("APKANALYZER REQUIRED: install Android SDK command-line tools")
 
     apksigner = find_sdk_tool("apksigner", ["build-tools/*/apksigner"])
     if apksigner:
@@ -186,6 +186,8 @@ def run_apkanalyzer_and_apksigner(apk_path: str, edition: str, failures: list[st
             )
         else:
             print("  apksigner verify: OK")
+    else:
+        failures.append("APKSIGNER REQUIRED: install Android SDK build-tools")
 
 
 def verify_apk(

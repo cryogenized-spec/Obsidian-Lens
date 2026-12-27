@@ -25,10 +25,10 @@ android {
         cmake {
           arguments(
             "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
-            "-DOBSIDIAN_WITH_LIBAVIF=${if (obsidianEdition == "full") "ON" else "OFF"}",
-            "-DOBSIDIAN_WITH_LIBJXL=${if (obsidianEdition == "full") "ON" else "OFF"}",
-            "-DOBSIDIAN_WITH_LIBRAW=${if (obsidianEdition == "full") "ON" else "OFF"}",
-            "-DOBSIDIAN_WITH_LGPL_FFMPEG=${if (obsidianEdition == "full") "ON" else "OFF"}",
+            "-DOBSIDIAN_WITH_LIBAVIF=OFF",
+            "-DOBSIDIAN_WITH_LIBJXL=OFF",
+            "-DOBSIDIAN_WITH_LIBRAW=OFF",
+            "-DOBSIDIAN_WITH_LGPL_FFMPEG=OFF",
           )
         }
       }

@@ -157,7 +157,7 @@ interface MediaIndexDao {
     suspend fun updateInVault(id: Long, isInVault: Boolean)
 
     @Query("UPDATE media_index SET uri = :uri, is_in_vault = :isInVault, is_trashed = 0 WHERE id = :id")
-    suspend fun updateUriAndInVault(id: Long, uri: String, isInVault: Boolean)
+    suspend fun updateUriAndInVault(id: Long, uri: String, isInVault: Boolean): Int
 
     @Query("UPDATE media_index SET tags = :tags WHERE id = :id")
     suspend fun updateTags(id: Long, tags: String)

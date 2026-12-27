@@ -306,6 +306,7 @@ object LosslessMediaEditor {
                     BitmapFactory.decodeStream(it, null, decodeOpts)
                 }
             }
+            return null
         }
         return BitmapFactory.decodeResource(context.resources, fallbackRes)
     }
