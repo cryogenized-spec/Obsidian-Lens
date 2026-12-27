@@ -2,17 +2,22 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.content.IntentSender
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import coil3.SingletonImageLoader
 import com.example.R
 import com.obsidianlens.core.cryptovault.EncryptedVaultDataStore
 import com.obsidianlens.core.cryptovault.PrivacyShareSanitizer
 import com.obsidianlens.core.cryptovault.SanitizedShareResult
+import com.obsidianlens.core.cryptovault.VaultEncryptedMediaDataSource
 import com.obsidianlens.core.cryptovault.VaultLockState
 import com.obsidianlens.core.cryptovault.VaultMediaStore
 import com.obsidianlens.core.cryptovault.VaultSessionManager
@@ -20,6 +25,10 @@ import com.obsidianlens.core.decoders.AppEdition
 import com.obsidianlens.core.decoders.EditExportMode
 import com.obsidianlens.core.decoders.LosslessMediaEditor
 import com.obsidianlens.core.decoders.XmpSidecarCodec
+import com.obsidianlens.core.mediaindex.db.MediaEntityMapper
+import com.obsidianlens.core.mediaindex.db.MediaIndexEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.obsidianlens.core.mediaindex.AlbumSummary
 import com.obsidianlens.core.mediaindex.BundledMediaDrawables
 import com.obsidianlens.core.mediaindex.ColorTag
@@ -58,10 +67,21 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+enum class DeleteRequestReason {
+    PERMANENT_DELETE,
+    REMOVE_VAULT_ORIGINAL,
+}
+
 data class PendingTrashRequest(
     val intentSender: IntentSender,
     val mediaIds: List<String>,
     val isTrashed: Boolean,
+)
+
+data class PendingDeleteRequest(
+    val intentSender: IntentSender,
+    val mediaIds: List<String>,
+    val reason: DeleteRequestReason,
 )
 
 data class GalleryUiState(
@@ -85,6 +105,7 @@ data class GalleryUiState(
     val showDuplicateSheet: Boolean = false,
     val lastTrashedItemId: String? = null,
     val pendingTrashRequest: PendingTrashRequest? = null,
+    val pendingDeleteRequest: PendingDeleteRequest? = null,
     val snackbarMessage: String? = null,
     val permissionState: MediaPermissionState = MediaPermissionState(),
     val syncStatus: SyncStatus = SyncStatus(),
@@ -520,42 +541,242 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deletePermanently(mediaId: String) {
-        viewModelScope.launch {
-            repository.deletePermanently(setOf(mediaId))
-        }
-        _uiState.update { it.copy(snackbarMessage = "Permanently deleted from local storage") }
-    }
-
-    fun moveToVault(mediaId: String) {
         val target = _uiState.value.items.find { it.id == mediaId }
-        viewModelScope.launch {
-            if (target != null && !target.contentUri.isNullOrBlank()) {
-                runCatching {
-                    vaultMediaStore.encryptUriIntoVault(
-                        context = getApplication(),
-                        mediaId = target.id,
-                        sourceUri = Uri.parse(target.contentUri!!),
-                        fileName = target.fileName,
-                        mimeType = target.mimeType.ifBlank {
-                            if (target.isVideo) "video/mp4" else "image/jpeg"
+        val uriStr = target?.contentUri
+
+        // Encrypted Vault item: wipe encrypted .obsv file before removing index row
+        if (VaultEncryptedMediaDataSource.isVaultUri(uriStr) || target?.isInVault == true) {
+            viewModelScope.launch {
+                val removed = vaultMediaStore.removeVaultFile(mediaId)
+                repository.deletePermanently(setOf(mediaId))
+                _uiState.update {
+                    it.copy(
+                        snackbarMessage = if (removed) {
+                            "Permanently wiped encrypted Vault file"
+                        } else {
+                            "Removed Vault index entry (encrypted file already absent)"
                         },
                     )
                 }
             }
-            repository.persistInVault(mediaId, true)
-            repository.persistTrashed(mediaId, false)
+            return
         }
-        _uiState.update {
-            it.copy(snackbarMessage = "Encrypted into Vault (64 KB Chunked AES-256-GCM)")
+
+        // Real MediaStore item: require OS-verified permanent file deletion before removing DB row
+        if (!uriStr.isNullOrBlank() && uriStr.startsWith("content://media/")) {
+            val mediaUri = Uri.parse(uriStr)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val pendingIntent = runCatching {
+                    MediaStore.createDeleteRequest(
+                        getApplication<Application>().contentResolver,
+                        listOf(mediaUri),
+                    )
+                }.getOrNull()
+                if (pendingIntent != null) {
+                    _uiState.update {
+                        it.copy(
+                            pendingDeleteRequest = PendingDeleteRequest(
+                                intentSender = pendingIntent.intentSender,
+                                mediaIds = listOf(mediaId),
+                                reason = DeleteRequestReason.PERMANENT_DELETE,
+                            ),
+                        )
+                    }
+                    return
+                }
+                _uiState.update {
+                    it.copy(snackbarMessage = "Unable to request OS permanent deletion for this file")
+                }
+                return
+            } else {
+                viewModelScope.launch {
+                    val deletedRows = withContext(Dispatchers.IO) {
+                        runCatching {
+                            getApplication<Application>().contentResolver.delete(mediaUri, null, null)
+                        }.getOrDefault(0)
+                    }
+                    if (deletedRows > 0) {
+                        repository.deletePermanently(setOf(mediaId))
+                        _uiState.update {
+                            it.copy(snackbarMessage = "Permanently deleted file from device storage")
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(snackbarMessage = "Could not delete underlying file — record kept")
+                        }
+                    }
+                }
+                return
+            }
+        }
+
+        // Bundled preview item (no physical MediaStore file)
+        viewModelScope.launch {
+            repository.deletePermanently(setOf(mediaId))
+            _uiState.update {
+                it.copy(snackbarMessage = "Removed preview entry from local index")
+            }
+        }
+    }
+
+    fun onDeleteRequestResult(granted: Boolean) {
+        val pending = _uiState.value.pendingDeleteRequest ?: return
+        _uiState.update { it.copy(pendingDeleteRequest = null) }
+        when (pending.reason) {
+            DeleteRequestReason.PERMANENT_DELETE -> {
+                if (!granted) {
+                    _uiState.update { it.copy(snackbarMessage = "Permanent deletion canceled — file kept") }
+                    return
+                }
+                viewModelScope.launch {
+                    repository.deletePermanently(pending.mediaIds.toSet())
+                    _uiState.update {
+                        it.copy(snackbarMessage = "Permanently deleted from device storage")
+                    }
+                    refreshPermissionsAndSync()
+                }
+            }
+            DeleteRequestReason.REMOVE_VAULT_ORIGINAL -> {
+                _uiState.update {
+                    it.copy(
+                        snackbarMessage = if (granted) {
+                            "Encrypted into Vault & removed original from shared storage"
+                        } else {
+                            "Encrypted into Vault — original remains in shared storage"
+                        },
+                    )
+                }
+                if (granted) {
+                    refreshPermissionsAndSync()
+                }
+            }
+        }
+    }
+
+    fun moveToVault(mediaId: String) {
+        val target = _uiState.value.items.find { it.id == mediaId }
+        val sourceUriStr = target?.contentUri
+        if (target == null || sourceUriStr.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(snackbarMessage = "Select a real device photo or video to encrypt into Vault")
+            }
+            return
+        }
+        if (VaultEncryptedMediaDataSource.isVaultUri(sourceUriStr)) {
+            _uiState.update { it.copy(snackbarMessage = "Item is already encrypted in Vault") }
+            return
+        }
+
+        viewModelScope.launch {
+            val sourceUri = Uri.parse(sourceUriStr)
+            val record = runCatching {
+                vaultMediaStore.encryptUriIntoVault(
+                    context = getApplication(),
+                    mediaId = target.id,
+                    sourceUri = sourceUri,
+                    fileName = target.fileName,
+                    mimeType = target.mimeType.ifBlank {
+                        if (target.isVideo) "video/mp4" else "image/jpeg"
+                    },
+                )
+            }.getOrNull()
+
+            if (record == null) {
+                _uiState.update {
+                    it.copy(snackbarMessage = "Vault encryption failed — original file untouched")
+                }
+                return@launch
+            }
+
+            // Switch item URI strictly to the encrypted obsidian-vault:// stream BEFORE any viewing
+            val vaultUri = VaultEncryptedMediaDataSource.buildUri(target.id).toString()
+            repository.persistUriAndVaultState(
+                id = target.id,
+                newUri = vaultUri,
+                isInVault = true,
+            )
+
+            // Prompt OS to delete the unencrypted original from shared MediaStore
+            if (sourceUriStr.startsWith("content://media/")) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val pendingIntent = runCatching {
+                        MediaStore.createDeleteRequest(
+                            getApplication<Application>().contentResolver,
+                            listOf(sourceUri),
+                        )
+                    }.getOrNull()
+                    if (pendingIntent != null) {
+                        _uiState.update {
+                            it.copy(
+                                pendingDeleteRequest = PendingDeleteRequest(
+                                    intentSender = pendingIntent.intentSender,
+                                    mediaIds = listOf(target.id),
+                                    reason = DeleteRequestReason.REMOVE_VAULT_ORIGINAL,
+                                ),
+                                snackbarMessage = "Encrypted in Vault — confirm removal of unencrypted original",
+                            )
+                        }
+                        return@launch
+                    }
+                } else {
+                    val deletedOriginal = withContext(Dispatchers.IO) {
+                        runCatching {
+                            getApplication<Application>().contentResolver.delete(sourceUri, null, null) > 0
+                        }.getOrDefault(false)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            snackbarMessage = if (deletedOriginal) {
+                                "Encrypted into Vault & removed original from shared storage"
+                            } else {
+                                "Encrypted into Vault — original remains in shared storage"
+                            },
+                        )
+                    }
+                    return@launch
+                }
+            }
+
+            _uiState.update {
+                it.copy(snackbarMessage = "Encrypted into Vault (64 KB Chunked AES-256-GCM)")
+            }
         }
     }
 
     fun removeFromVault(mediaId: String) {
-        viewModelScope.launch {
-            vaultMediaStore.removeVaultFile(mediaId)
-            repository.persistInVault(mediaId, false)
+        if (!vaultMediaStore.isVaultUnlocked()) {
+            _uiState.update { it.copy(snackbarMessage = "Unlock Vault before restoring files") }
+            return
         }
-        _uiState.update { it.copy(snackbarMessage = "Removed from Vault & wiped encrypted chunks") }
+        viewModelScope.launch {
+            if (vaultMediaStore.hasEncryptedFile(mediaId)) {
+                // Export & verify restored file in MediaStore BEFORE deleting encrypted .obsv copy
+                val restored = vaultMediaStore.restoreVaultFileToMediaStore(
+                    context = getApplication(),
+                    mediaId = mediaId,
+                )
+                if (restored == null) {
+                    _uiState.update {
+                        it.copy(
+                            snackbarMessage = "Restore failed (unlock with Biometrics if biometric-wrapped) — encrypted file preserved",
+                        )
+                    }
+                    return@launch
+                }
+                repository.persistUriAndVaultState(
+                    id = mediaId,
+                    newUri = restored.restoredUri.toString(),
+                    isInVault = false,
+                )
+                _uiState.update {
+                    it.copy(snackbarMessage = "Restored ${restored.fileName} to gallery & wiped encrypted copy")
+                }
+                refreshPermissionsAndSync()
+            } else {
+                repository.persistInVault(mediaId, false)
+                _uiState.update { it.copy(snackbarMessage = "Removed preview item from Vault") }
+            }
+        }
     }
 
     fun preparePrivacyShare(
@@ -671,65 +892,219 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun importPickedUris(uris: List<Uri>, intoVault: Boolean = false) {
         if (uris.isEmpty()) return
-        val timestamp = SimpleDateFormat("HH:mm", Locale.US).format(Date())
-        val stampId = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val newItems = uris.mapIndexed { idx, uri ->
-            MediaItem(
-                id = "picked_${stampId}_$idx",
-                title = "Selected media ${idx + 1}",
-                fileName = "IMG_${stampId}_$idx.jpg",
-                folderPath = if (intoVault) "/Android/data/obsidian/vault/" else "/PhotoPicker/Selected/",
-                albumName = if (intoVault) "Vault" else "Camera",
-                sectionKey = if (intoVault) "Encrypted Vault" else "Today",
-                sectionSubtitle = if (intoVault) "AES-256-GCM" else "DEC 26",
-                timestampLabel = "Dec 26 • $timestamp",
-                formatSummary = if (intoVault) "ENC • AES-256-GCM" else "Local • Selected Access",
-                fileSizeLabel = "3.4 MB",
-                sizeBytesMb = 3.4f,
-                dimensions = "4032 × 3024",
-                cameraDevice = "On-Device Import",
-                aperture = "f/1.8",
-                shutterSpeed = "1/120s",
-                iso = "ISO 100",
-                focalLength = "24mm",
-                locationName = if (intoVault) "Metadata Scrubbed" else "Local Device",
-                coordinates = if (intoVault) "Redacted" else "On-device only",
-                badge = if (intoVault) MediaFormatBadge.RAW else MediaFormatBadge.HDR,
-                isInVault = intoVault,
-                isHdr = !intoVault,
-                tags = if (intoVault) listOf("encrypted") else listOf("imported"),
-                dominantColor = ColorTag.SAPPHIRE,
-                contentUri = uri.toString(),
-                fallbackRes = drawables.coastalCliff,
-                preferLocalRes = false,
-                mimeType = "image/jpeg",
-            )
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            var successCount = 0
+            var failureCount = 0
+            val persistedEntities = mutableListOf<MediaIndexEntity>()
+            val baseTimestamp = System.currentTimeMillis()
+
+            withContext(Dispatchers.IO) {
+                uris.forEachIndexed { idx, uri ->
+                    val meta = inspectPickedUriMetadata(app, uri, idx)
+                    // Negative synthetic ID avoids colliding with positive MediaStore _IDs
+                    val entityId = -(baseTimestamp * 100L + idx + 1L)
+                    val domainId = MediaEntityMapper.domainIdFromEntityId(entityId)
+
+                    val finalUriStr = if (intoVault) {
+                        val encrypted = runCatching {
+                            vaultMediaStore.encryptUriIntoVault(
+                                context = app,
+                                mediaId = domainId,
+                                sourceUri = uri,
+                                fileName = meta.displayName,
+                                mimeType = meta.mimeType,
+                            )
+                        }.getOrNull()
+                        if (encrypted == null) {
+                            failureCount++
+                            return@forEachIndexed
+                        }
+                        VaultEncryptedMediaDataSource.buildUri(domainId).toString()
+                    } else {
+                        runCatching {
+                            app.contentResolver.takePersistableUriPermission(
+                                uri,
+                                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                            )
+                        }
+                        uri.toString()
+                    }
+
+                    val entity = MediaIndexEntity(
+                        id = entityId,
+                        uri = finalUriStr,
+                        bucketId = if (intoVault) VAULT_BUCKET_ID else IMPORTED_BUCKET_ID,
+                        bucketName = if (intoVault) "Vault" else "Imported",
+                        displayName = meta.displayName,
+                        relativePath = if (intoVault) "/Vault/" else "/Imported/",
+                        volumeName = IMPORTED_VOLUME_NAME,
+                        dateTaken = baseTimestamp - idx,
+                        dateModified = baseTimestamp / 1000L,
+                        generationModified = 0L,
+                        sizeBytes = meta.sizeBytes,
+                        width = meta.width,
+                        height = meta.height,
+                        mimeType = meta.mimeType,
+                        duration = meta.durationMs,
+                        isFavorite = false,
+                        isTrashed = false,
+                        isInVault = intoVault,
+                        latLon = null,
+                        tags = if (intoVault) "encrypted" else "imported",
+                        exifJson = MediaEntityMapper.encodeExifJson(
+                            cameraDevice = if (intoVault) "Encrypted Vault" else "On-Device Import",
+                            locationName = if (intoVault) "Metadata Scrubbed" else "Local Device",
+                        ),
+                    )
+                    persistedEntities += entity
+                    successCount++
+                }
+            }
+
+            if (persistedEntities.isNotEmpty()) {
+                repository.persistImportedEntities(persistedEntities)
+            }
+
+            _uiState.update { state ->
+                val message = when {
+                    intoVault && successCount > 0 && failureCount == 0 ->
+                        "Encrypted $successCount item(s) in Vault (originals in picker remain untouched)"
+                    intoVault && successCount > 0 && failureCount > 0 ->
+                        "Encrypted $successCount item(s); $failureCount failed to encrypt"
+                    intoVault ->
+                        "Vault encryption failed for selected item(s) — nothing added"
+                    successCount > 0 ->
+                        "Persisted $successCount imported item(s) to local index"
+                    else ->
+                        "Unable to import selected item(s)"
+                }
+                state.copy(snackbarMessage = message)
+            }
         }
-        repository.updateItems { newItems + it }
-        if (intoVault) {
-            viewModelScope.launch {
-                newItems.forEachIndexed { idx, item ->
-                    val uri = uris.getOrNull(idx) ?: return@forEachIndexed
-                    runCatching {
-                        vaultMediaStore.encryptUriIntoVault(
-                            context = getApplication(),
-                            mediaId = item.id,
-                            sourceUri = uri,
-                            fileName = item.fileName,
-                            mimeType = item.mimeType,
-                        )
+    }
+
+    private data class PickedUriMetadata(
+        val displayName: String,
+        val mimeType: String,
+        val sizeBytes: Long,
+        val width: Int,
+        val height: Int,
+        val durationMs: Long,
+    )
+
+    private fun inspectPickedUriMetadata(
+        app: Application,
+        uri: Uri,
+        index: Int,
+    ): PickedUriMetadata {
+        val resolver = app.contentResolver
+        var displayName: String? = null
+        var sizeBytes = 0L
+
+        runCatching {
+            resolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
+                        displayName = cursor.getString(nameIdx)
+                    }
+                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                        sizeBytes = cursor.getLong(sizeIdx).coerceAtLeast(0L)
                     }
                 }
             }
         }
-        _uiState.update { state ->
-            state.copy(
-                snackbarMessage = if (intoVault) {
-                    "Encrypted ${newItems.size} item(s) in 64 KB AEAD Vault chunks"
+
+        if (sizeBytes <= 0L) {
+            sizeBytes = runCatching {
+                resolver.openAssetFileDescriptor(uri, "r")?.use { it.length.coerceAtLeast(0L) } ?: 0L
+            }.getOrDefault(0L)
+        }
+
+        val resolvedMime = runCatching { resolver.getType(uri) }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: inferMimeFromName(displayName)
+            ?: "application/octet-stream"
+
+        val isVideo = resolvedMime.startsWith("video/", ignoreCase = true)
+        var width = 0
+        var height = 0
+        var durationMs = 0L
+
+        if (isVideo) {
+            val retriever = MediaMetadataRetriever()
+            runCatching {
+                retriever.setDataSource(app, uri)
+                width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                    ?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                    ?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+            }
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    retriever.close()
                 } else {
-                    "Added ${newItems.size} selected item(s) to timeline"
-                },
-            )
+                    retriever.release()
+                }
+            }
+        } else if (resolvedMime.startsWith("image/", ignoreCase = true)) {
+            runCatching {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+                width = opts.outWidth.coerceAtLeast(0)
+                height = opts.outHeight.coerceAtLeast(0)
+            }
+        }
+
+        val fallbackExt = when {
+            isVideo -> "mp4"
+            resolvedMime.contains("png", ignoreCase = true) -> "png"
+            resolvedMime.contains("webp", ignoreCase = true) -> "webp"
+            resolvedMime.contains("heic", ignoreCase = true) -> "heic"
+            resolvedMime.contains("dng", ignoreCase = true) -> "dng"
+            else -> "jpg"
+        }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val finalName = displayName?.takeIf { it.isNotBlank() }
+            ?: "${if (isVideo) "VID" else "IMG"}_${stamp}_${index + 1}.$fallbackExt"
+
+        return PickedUriMetadata(
+            displayName = finalName,
+            mimeType = resolvedMime,
+            sizeBytes = sizeBytes,
+            width = width,
+            height = height,
+            durationMs = durationMs,
+        )
+    }
+
+    private fun inferMimeFromName(name: String?): String? {
+        val ext = name?.substringAfterLast('.', "")?.lowercase(Locale.US) ?: return null
+        return when (ext) {
+            "mp4", "m4v" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "webm" -> "video/webm"
+            "mov" -> "video/quicktime"
+            "avi" -> "video/x-msvideo"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "heic", "heif" -> "image/heic"
+            "avif" -> "image/avif"
+            "jxl" -> "image/jxl"
+            "dng" -> "image/x-adobe-dng"
+            "gif" -> "image/gif"
+            else -> null
         }
     }
 
@@ -782,15 +1157,16 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun cleanupDuplicates() {
         val state = _uiState.value
-        val duplicateIdsToTrash = when {
-            state.duplicateClusters.isNotEmpty() ->
-                state.duplicateClusters.flatMap { cluster -> cluster.duplicateItems.map { it.id } }
-            state.duplicateItems.size > 1 ->
-                state.duplicateItems.drop(1).map { it.id }
-            else ->
-                listOf("m11", "m12")
-        }
+        val duplicateIdsToTrash = state.duplicateClusters
+            .flatMap { cluster -> cluster.duplicateItems.map { it.id } }
+            .distinct()
         _uiState.update { it.copy(showDuplicateSheet = false) }
+        if (duplicateIdsToTrash.isEmpty()) {
+            _uiState.update {
+                it.copy(snackbarMessage = "No verified perceptual duplicates found — run local scan first")
+            }
+            return
+        }
         requestTrashBatch(duplicateIdsToTrash, isTrashed = true)
     }
 
@@ -876,7 +1252,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(snackbarMessage = message) }
     }
 
-    fun lockVault() = vaultSession.lock()
+    fun lockVault() {
+        vaultSession.lock()
+        runCatching {
+            SingletonImageLoader.get(getApplication()).memoryCache?.clear()
+        }
+    }
 
     fun consumeSnackbar() {
         _uiState.update { it.copy(snackbarMessage = null) }
@@ -985,4 +1366,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun findItemById(id: String): MediaItem? = _uiState.value.items.find { it.id == id }
+
+    companion object {
+        private const val IMPORTED_VOLUME_NAME = "obsidian_imported"
+        private const val IMPORTED_BUCKET_ID = -1001L
+        private const val VAULT_BUCKET_ID = -1002L
+    }
 }

@@ -34,6 +34,10 @@ data class KeystoreHardwareStatus(
 interface VaultKeyProvider {
     fun getOrCreateSettingsKey(): SecretKey
     fun getOrCreateBiometricVaultKey(): SecretKey
+    fun getKeyForAlias(alias: String): SecretKey = when (alias) {
+        VaultKeystoreManager.BIOMETRIC_VAULT_KEY_ALIAS -> getOrCreateBiometricVaultKey()
+        else -> getOrCreateSettingsKey()
+    }
     fun inspectHardwareStatus(): KeystoreHardwareStatus
 }
 
@@ -87,6 +91,11 @@ object VaultKeystoreManager : VaultKeyProvider {
                 preferStrongBox = true,
             )
         }
+    }
+
+    override fun getKeyForAlias(alias: String): SecretKey = when (alias) {
+        BIOMETRIC_VAULT_KEY_ALIAS -> getOrCreateBiometricVaultKey()
+        else -> getOrCreateSettingsKey()
     }
 
     override fun inspectHardwareStatus(): KeystoreHardwareStatus {

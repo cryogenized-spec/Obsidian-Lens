@@ -3,17 +3,23 @@
 Obsidian Lens v1.0 Release Gate Verifier.
 
 Performs automated CI release gates on signed Android APKs:
-1. APK Size Gate: hard fail if arm64-v8a exceeds 12 MB (libre) or 45 MB (full).
-2. 16 KB ELF Page Alignment Gate: verifies every bundled lib/**/*.so has all
+1. Authentic Android APK Validation: rejects ordinary ZIPs and malformed archives by
+   requiring binary AndroidManifest.xml (AXML magic 0x00080003), resources.arsc
+   (RES_TABLE_TYPE 0x0002), and at least one valid classes*.dex (DEX magic).
+2. Signature Gate: verifies APK cryptographic signature via Android SDK apksigner
+   when available, and requires an APK Signing Block (v2/v3) or JAR v1 signature.
+3. APK Size Gate: hard fail if arm64-v8a exceeds 12 MB (libre) or 45 MB (full).
+4. 16 KB ELF Page Alignment Gate: verifies every bundled lib/**/*.so has all
    PT_LOAD segments aligned to >= 16384 bytes (0x4000) and 16 KB ZIP offset
    alignment when stored uncompressed (useLegacyPackaging = false).
-3. Per-ABI Split Gate: verifies no extraneous ABI native libraries leaked in.
-4. Libre Zero-INTERNET Gate: verifies android.permission.INTERNET is absent in
-   libre builds (checks binary AndroidManifest.xml string pool + apkanalyzer).
-5. Static Asset Audit: warns if uncompressed large PNG/JPG drawables remain.
+5. Per-ABI Split Gate: requires expected ABI native libraries when specified and
+   verifies no extraneous ABI native libraries leaked in.
+6. Libre Zero-INTERNET Gate: verifies android.permission.INTERNET is absent in
+   libre builds (checks both binary AndroidManifest.xml and apkanalyzer).
 """
 
 import argparse
+import glob
 import os
 import shutil
 import struct
@@ -24,6 +30,9 @@ from collections import defaultdict
 
 PAGE_SIZE_16K = 16384
 ELF_MAGIC = b"\x7fELF"
+AXML_MAGIC = b"\x03\x00\x08\x00"
+RES_TABLE_TYPE = b"\x02\x00"
+APK_SIG_BLOCK_MAGIC = b"APK Sig Block 42"
 PT_LOAD = 1
 
 
@@ -85,33 +94,107 @@ def manifest_contains_internet_permission(manifest_bytes: bytes) -> bool:
     return (needle_utf8 in manifest_bytes) or (needle_utf16 in manifest_bytes)
 
 
-def run_apkanalyzer_if_available(apk_path: str):
-    """Invoke Android SDK apkanalyzer if installed in PATH or ANDROID_SDK_ROOT."""
-    candidates = [shutil.which("apkanalyzer")]
+def is_valid_dex_header(dex_bytes: bytes) -> bool:
+    """Verify Android DEX magic header (dex\\n035\\0 .. dex\\n041\\0)."""
+    return (
+        len(dex_bytes) >= 40
+        and dex_bytes[:4] == b"dex\n"
+        and dex_bytes[7:8] == b"\x00"
+        and dex_bytes[4:7].isdigit()
+    )
+
+
+def has_apk_signing_block_v2_or_v3(apk_path: str) -> bool:
+    """Locate ZIP End-of-Central-Directory and inspect for APK Signing Block magic immediately before CD."""
+    with open(apk_path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        file_size = f.tell()
+        search_len = min(file_size, 65557)
+        f.seek(file_size - search_len)
+        tail = f.read(search_len)
+        eocd_pos = tail.rfind(b"PK\x05\x06")
+        if eocd_pos < 0 or eocd_pos + 22 > len(tail):
+            return False
+        cd_offset = struct.unpack_from("<I", tail, eocd_pos + 16)[0]
+        if cd_offset < 24 or cd_offset > file_size:
+            return False
+        f.seek(cd_offset - 16)
+        return f.read(16) == APK_SIG_BLOCK_MAGIC
+
+
+def has_v1_jar_signature(names: list[str]) -> bool:
+    has_manifest = "META-INF/MANIFEST.MF" in names
+    has_sf = any(n.startswith("META-INF/") and n.endswith(".SF") for n in names)
+    has_cert = any(
+        n.startswith("META-INF/") and n.endswith((".RSA", ".EC", ".DSA"))
+        for n in names
+    )
+    return has_manifest and has_sf and has_cert
+
+
+def find_sdk_tool(tool_name: str, relative_patterns: list[str]) -> str | None:
+    on_path = shutil.which(tool_name)
+    if on_path and os.path.isfile(on_path):
+        return on_path
     sdk_root = os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
     if sdk_root:
-        for rel in (
+        for pat in relative_patterns:
+            matches = sorted(glob.glob(os.path.join(sdk_root, pat)), reverse=True)
+            for m in matches:
+                if os.path.isfile(m):
+                    return m
+    return None
+
+
+def run_apkanalyzer_and_apksigner(apk_path: str, edition: str, failures: list[str]):
+    """Run Android SDK apkanalyzer & apksigner when installed, failing the gate on tool errors."""
+    apkanalyzer = find_sdk_tool(
+        "apkanalyzer",
+        [
             "cmdline-tools/latest/bin/apkanalyzer",
+            "cmdline-tools/*/bin/apkanalyzer",
             "cmdline-tools/bin/apkanalyzer",
             "tools/bin/apkanalyzer",
-        ):
-            full = os.path.join(sdk_root, rel)
-            if os.path.isfile(full):
-                candidates.append(full)
+        ],
+    )
+    if apkanalyzer:
+        print(f"Running Android SDK apkanalyzer ({apkanalyzer})...")
+        for subcmd in (["apk", "file-size"], ["apk", "download-size"], ["manifest", "permissions"]):
+            res = subprocess.run([apkanalyzer, *subcmd, apk_path], capture_output=True, text=True)
+            if res.returncode != 0:
+                failures.append(
+                    f"APKANALYZER FAILED ({' '.join(subcmd)}): {(res.stderr or res.stdout).strip()}"
+                )
+            else:
+                out = res.stdout.strip()
+                print(f"  apkanalyzer {' '.join(subcmd)}: {out}")
+                if subcmd == ["manifest", "permissions"] and edition == "libre":
+                    if "android.permission.INTERNET" in out.splitlines():
+                        failures.append(
+                            "LIBRE PRIVACY GATE FAILED (apkanalyzer): android.permission.INTERNET present"
+                        )
+    else:
+        print("INFO: apkanalyzer binary not on PATH; using strict built-in APK verifier.")
 
-    binary = next((c for c in candidates if c and os.path.isfile(c)), None)
-    if not binary:
-        print("INFO: apkanalyzer binary not on PATH; using built-in APK analyzer.")
-        return
+    apksigner = find_sdk_tool("apksigner", ["build-tools/*/apksigner"])
+    if apksigner:
+        print(f"Running Android SDK apksigner ({apksigner})...")
+        res = subprocess.run([apksigner, "verify", "--verbose", apk_path], capture_output=True, text=True)
+        if res.returncode != 0:
+            failures.append(
+                f"APK SIGNATURE VERIFICATION FAILED (apksigner): {(res.stderr or res.stdout).strip()}"
+            )
+        else:
+            print("  apksigner verify: OK")
 
-    print(f"Running Android SDK apkanalyzer ({binary})...")
-    for subcmd in (["apk", "file-size"], ["apk", "download-size"], ["manifest", "permissions"]):
-        res = subprocess.run([binary, *subcmd, apk_path], capture_output=True, text=True)
-        if res.returncode == 0:
-            print(f"  apkanalyzer {' '.join(subcmd)}: {res.stdout.strip()}")
 
-
-def verify_apk(apk_path: str, edition: str, max_mb: float, expected_abi: str | None) -> int:
+def verify_apk(
+    apk_path: str,
+    edition: str,
+    max_mb: float,
+    expected_abi: str | None,
+    allow_no_native: bool = False,
+) -> int:
     if not os.path.isfile(apk_path):
         print(f"FAIL: APK not found at {apk_path}", file=sys.stderr)
         return 1
@@ -125,24 +208,74 @@ def verify_apk(apk_path: str, edition: str, max_mb: float, expected_abi: str | N
     print(f"Edition: {edition} | Size: {file_size_mb:.2f} MB ({file_size:,} bytes) | Limit: {max_mb:.1f} MB")
     print("=" * 72)
 
-    run_apkanalyzer_if_available(apk_path)
-
-    failures = []
+    failures: list[str] = []
     category_bytes = defaultdict(int)
     so_checked = 0
+    dex_checked = 0
     abi_set = set()
     legacy_jpg_drawables = []
 
-    if file_size > max_bytes:
+    if file_size <= 0:
+        failures.append("APK VALIDITY FAILED: archive is empty (0 bytes)")
+    elif file_size > max_bytes:
         failures.append(
             f"SIZE GATE FAILED: {file_size_mb:.2f} MB exceeds {max_mb:.1f} MB limit for '{edition}' edition"
         )
 
-    with zipfile.ZipFile(apk_path, "r") as zf:
+    try:
+        zf_ctx = zipfile.ZipFile(apk_path, "r")
+    except zipfile.BadZipFile as exc:
+        print(f"FAIL: Not a valid ZIP/APK archive: {exc}", file=sys.stderr)
+        return 1
+
+    with zf_ctx as zf:
+        names = zf.namelist()
+        name_set = set(names)
+
+        # 1. Strict Android APK structure validation (rejects plain ZIP archives!)
+        if "AndroidManifest.xml" not in name_set:
+            failures.append("APK STRUCTURE GATE FAILED: missing AndroidManifest.xml (not a valid Android APK)")
+        else:
+            manifest_bytes = zf.read("AndroidManifest.xml")
+            if len(manifest_bytes) < 8 or manifest_bytes[:4] != AXML_MAGIC:
+                failures.append(
+                    "APK STRUCTURE GATE FAILED: AndroidManifest.xml is not valid compiled binary AXML"
+                )
+            else:
+                has_internet = manifest_contains_internet_permission(manifest_bytes)
+                if edition == "libre" and has_internet:
+                    failures.append("LIBRE PRIVACY GATE FAILED: android.permission.INTERNET found in AndroidManifest.xml")
+                else:
+                    print(f"Manifest INTERNET permission: {'PRESENT' if has_internet else 'ABSENT (OK)'}")
+
+        if "resources.arsc" not in name_set:
+            failures.append("APK STRUCTURE GATE FAILED: missing resources.arsc (not a valid Android APK)")
+        else:
+            res_header = zf.read("resources.arsc")[:8]
+            if len(res_header) < 8 or res_header[:2] != RES_TABLE_TYPE:
+                failures.append("APK STRUCTURE GATE FAILED: resources.arsc has invalid RES_TABLE header")
+
+        # 2. Cryptographic signature presence check (v2/v3 APK Signing Block or v1 JAR signature)
+        has_v2_v3 = has_apk_signing_block_v2_or_v3(apk_path)
+        has_v1 = has_v1_jar_signature(names)
+        if not (has_v2_v3 or has_v1):
+            failures.append(
+                "APK SIGNATURE GATE FAILED: unsigned archive (no APK Signing Block v2/v3 and no JAR v1 signature)"
+            )
+        else:
+            sig_kinds = [k for k, ok in (("v2/v3", has_v2_v3), ("v1", has_v1)) if ok]
+            print(f"APK Signature Block: PRESENT ({', '.join(sig_kinds)})")
+
         for info in zf.infolist():
             name = info.filename
             if name.endswith(".dex"):
                 category_bytes["DEX"] += info.compress_size
+                if "/" not in name and name.startswith("classes"):
+                    dex_bytes = zf.read(name)
+                    if is_valid_dex_header(dex_bytes):
+                        dex_checked += 1
+                    else:
+                        failures.append(f"DEX VALIDITY FAILED: {name} has invalid DEX magic header")
             elif name.startswith("lib/"):
                 category_bytes["Native (.so)"] += info.compress_size
             elif name.startswith("res/"):
@@ -168,6 +301,8 @@ def verify_apk(apk_path: str, edition: str, max_mb: float, expected_abi: str | N
                     failures.append(f"ELF PARSE FAILED for {name}: {exc}")
                     continue
 
+                if not aligns:
+                    failures.append(f"ELF PARSE FAILED for {name}: no PT_LOAD segments found")
                 bad_aligns = [a for a in aligns if a < PAGE_SIZE_16K or (a % PAGE_SIZE_16K) != 0]
                 if bad_aligns:
                     failures.append(
@@ -181,23 +316,27 @@ def verify_apk(apk_path: str, edition: str, max_mb: float, expected_abi: str | N
                             f"16 KB ZIP ALIGNMENT FAILED for {name}: payload offset={data_off} not 16 KB aligned"
                         )
 
-        # Verify zero INTERNET permission in libre edition
-        if "AndroidManifest.xml" in zf.namelist():
-            manifest_bytes = zf.read("AndroidManifest.xml")
-            has_internet = manifest_contains_internet_permission(manifest_bytes)
-            if edition == "libre" and has_internet:
-                failures.append("LIBRE PRIVACY GATE FAILED: android.permission.INTERNET found in AndroidManifest.xml")
-            else:
-                print(f"Manifest INTERNET permission: {'PRESENT' if has_internet else 'ABSENT (OK)'}")
+        if dex_checked == 0:
+            failures.append("APK STRUCTURE GATE FAILED: no valid root classes*.dex found")
 
-    if expected_abi and abi_set and abi_set != {expected_abi}:
-        failures.append(f"PER-ABI SPLIT GATE FAILED: expected only {expected_abi}, found ABIs {sorted(abi_set)}")
+    if expected_abi:
+        if not abi_set and not allow_no_native:
+            failures.append(
+                f"PER-ABI SPLIT GATE FAILED: expected native libraries for {expected_abi}, but APK contains 0 .so libraries"
+            )
+        elif abi_set and abi_set != {expected_abi}:
+            failures.append(
+                f"PER-ABI SPLIT GATE FAILED: expected only {expected_abi}, found ABIs {sorted(abi_set)}"
+            )
+
+    run_apkanalyzer_and_apksigner(apk_path, edition, failures)
 
     print("\nAPK Component Breakdown (compressed):")
     for cat, size in sorted(category_bytes.items(), key=lambda kv: -kv[1]):
         print(f"  - {cat:16s}: {size / (1024 * 1024):.2f} MB ({size:,} bytes)")
 
-    print(f"\nNative .so modules verified for 16 KB ELF alignment: {so_checked} (ABIs: {sorted(abi_set) or ['pure-Java/Kotlin']})")
+    print(f"\nDEX files validated: {dex_checked}")
+    print(f"Native .so modules verified for 16 KB ELF alignment: {so_checked} (ABIs: {sorted(abi_set) or ['none']})")
     if legacy_jpg_drawables:
         print(f"WARNING: Found non-WebP JPEG drawables: {legacy_jpg_drawables}")
     else:
@@ -219,10 +358,15 @@ def main() -> int:
     parser.add_argument("--edition", choices=["libre", "full"], default="libre")
     parser.add_argument("--max-mb", type=float, default=None)
     parser.add_argument("--expected-abi", default=None)
+    parser.add_argument(
+        "--allow-no-native",
+        action="store_true",
+        help="Allow pure-Kotlin APKs with zero .so libraries even when --expected-abi is set",
+    )
     args = parser.parse_args()
 
     limit = args.max_mb if args.max_mb is not None else (12.0 if args.edition == "libre" else 45.0)
-    return verify_apk(args.apk_path, args.edition, limit, args.expected_abi)
+    return verify_apk(args.apk_path, args.edition, limit, args.expected_abi, args.allow_no_native)
 
 
 if __name__ == "__main__":

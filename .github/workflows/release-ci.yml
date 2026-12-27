@@ -22,10 +22,26 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - name: Set up Android SDK & cmdline-tools
-        uses: android-actions/setup-android@v3
+      - name: Configure Preinstalled Android SDK & Licenses
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1" || true
+          else
+            echo "ERROR: sdkmanager not found under $SDK_ROOT" >&2
+            exit 1
+          fi
+          chmod +x ./gradlew
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Run Edge-Case QA Matrix & Multi-Module Unit Tests
         run: |
@@ -37,18 +53,42 @@ jobs:
             :feature:viewer:testDebugUnitTest \
             :feature:search-map:testDebugUnitTest
 
-      - name: Build Signed Libre Release APKs (arm64-v8a & armeabi-v7a, R8 Full Mode)
+      - name: Prepare Release Signing Keystore
         env:
-          KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload-key.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/upload-key.jks" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "ERROR: Tagged release builds require RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD secrets." >&2
+            exit 1
+          else
+            echo "No release keystore secret configured; generating ephemeral CI-only keystore for PR/branch build verification."
+            CI_PASS="ci-ephemeral-only-$(date +%s)"
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/ci-ephemeral.jks" \
+              -alias upload \
+              -keyalg RSA -keysize 2048 -validity 1 \
+              -storepass "$CI_PASS" -keypass "$CI_PASS" \
+              -dname "CN=ObsidianLens-CI,OU=CI,O=ObsidianLens,L=None,S=None,C=US"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/ci-ephemeral.jks" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Signed Libre Release APKs (arm64-v8a & armeabi-v7a, R8 Full Mode)
+        run: |
           ./gradlew :app:assembleRelease -PobsidianEdition=libre -PobsidianAbiSplits=true
           mkdir -p release-artifacts/libre
-          cp app/build/outputs/apk/release/*-arm64-v8a-release*.apk release-artifacts/libre/ || true
-          cp app/build/outputs/apk/release/*-armeabi-v7a-release*.apk release-artifacts/libre/ || true
+          cp app/build/outputs/apk/release/*-arm64-v8a-release*.apk release-artifacts/libre/
+          cp app/build/outputs/apk/release/*-armeabi-v7a-release*.apk release-artifacts/libre/
 
-      - name: Enforce Libre Size Gate (<= 12 MB), Zero INTERNET & 16 KB ELF Alignment
+      - name: Enforce Libre Size Gate (<= 12 MB), Zero INTERNET, Signature & 16 KB ELF Alignment
         run: |
           LIBRE_ARM64=$(ls release-artifacts/libre/*arm64-v8a*.apk | head -n 1)
           python3 scripts/verify_release_apk.py "$LIBRE_ARM64" \
@@ -57,17 +97,13 @@ jobs:
             --expected-abi arm64-v8a
 
       - name: Build Signed Full Release APKs (arm64-v8a & armeabi-v7a, R8 Full Mode)
-        env:
-          KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           ./gradlew :app:assembleRelease -PobsidianEdition=full -PobsidianAbiSplits=true
           mkdir -p release-artifacts/full
-          cp app/build/outputs/apk/release/*-arm64-v8a-release*.apk release-artifacts/full/ || true
-          cp app/build/outputs/apk/release/*-armeabi-v7a-release*.apk release-artifacts/full/ || true
+          cp app/build/outputs/apk/release/*-arm64-v8a-release*.apk release-artifacts/full/
+          cp app/build/outputs/apk/release/*-armeabi-v7a-release*.apk release-artifacts/full/
 
-      - name: Enforce Full Size Gate (<= 45 MB) & 16 KB ELF Alignment
+      - name: Enforce Full Size Gate (<= 45 MB), Signature & 16 KB ELF Alignment
         run: |
           FULL_ARM64=$(ls release-artifacts/full/*arm64-v8a*.apk | head -n 1)
           python3 scripts/verify_release_apk.py "$FULL_ARM64" \

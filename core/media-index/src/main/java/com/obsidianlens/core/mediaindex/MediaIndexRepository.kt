@@ -48,6 +48,8 @@ interface MediaIndexRepository {
     suspend fun persistFavorite(id: String, isFavorite: Boolean)
     suspend fun persistTrashed(id: String, isTrashed: Boolean)
     suspend fun persistInVault(id: String, isInVault: Boolean)
+    suspend fun persistUriAndVaultState(id: String, newUri: String?, isInVault: Boolean)
+    suspend fun persistImportedEntities(entities: List<com.obsidianlens.core.mediaindex.db.MediaIndexEntity>)
     suspend fun persistTags(id: String, tags: List<String>)
     suspend fun persistAdjustments(id: String, adjustments: EditAdjustments)
     suspend fun deletePermanently(ids: Set<String>)
@@ -314,13 +316,52 @@ class RoomMediaIndexRepository(
                         it.copy(
                             isInVault = isInVault,
                             sectionKey = if (isInVault) "Encrypted Vault" else "Today",
-                            sectionSubtitle = if (isInVault) "AES-256-GCM" else "DEC 26",
+                            sectionSubtitle = if (isInVault) "AES-256-GCM" else "LOCAL",
                         )
                     } else {
                         it
                     }
                 }
             }
+        }
+    }
+
+    override suspend fun persistUriAndVaultState(id: String, newUri: String?, isInVault: Boolean) {
+        val entityId = MediaEntityMapper.entityIdFromDomainId(id)
+        if (entityId != null) {
+            withContext(Dispatchers.IO) {
+                if (!newUri.isNullOrBlank()) {
+                    dao.updateUriAndInVault(entityId, newUri, isInVault)
+                } else {
+                    dao.updateInVault(entityId, isInVault)
+                }
+            }
+        } else {
+            seedItems.update { list ->
+                list.map {
+                    if (it.id == id) {
+                        it.copy(
+                            contentUri = newUri ?: it.contentUri,
+                            isInVault = isInVault,
+                            isTrashed = false,
+                            sectionKey = if (isInVault) "Encrypted Vault" else "Today",
+                            sectionSubtitle = if (isInVault) "AES-256-GCM" else "LOCAL",
+                        )
+                    } else {
+                        it
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun persistImportedEntities(
+        entities: List<com.obsidianlens.core.mediaindex.db.MediaIndexEntity>,
+    ) {
+        if (entities.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            dao.upsertAll(entities)
+            MediaFtsIndex.upsertEntries(database.openHelper.writableDatabase, entities)
         }
     }
 
@@ -468,6 +509,24 @@ class LocalMediaIndexRepository(
 
     override suspend fun persistInVault(id: String, isInVault: Boolean) {
         updateItems { list -> list.map { if (it.id == id) it.copy(isInVault = isInVault) else it } }
+    }
+
+    override suspend fun persistUriAndVaultState(id: String, newUri: String?, isInVault: Boolean) {
+        updateItems { list ->
+            list.map {
+                if (it.id == id) {
+                    it.copy(contentUri = newUri ?: it.contentUri, isInVault = isInVault, isTrashed = false)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    override suspend fun persistImportedEntities(
+        entities: List<com.obsidianlens.core.mediaindex.db.MediaIndexEntity>,
+    ) {
+        // No-op in in-memory preview repository
     }
 
     override suspend fun persistTags(id: String, tags: List<String>) {

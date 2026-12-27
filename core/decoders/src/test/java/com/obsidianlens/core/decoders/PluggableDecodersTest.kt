@@ -281,6 +281,21 @@ class PluggableDecodersTest {
                 lgplFfmpegPresent = false,
             ),
         )
+
+        // Truthful capability reporting: optional native codecs must report disabled when binaries are absent
+        val unbundledFullCaps = CodecRegistry.capabilities(
+            edition = AppEdition.FULL,
+            sdkInt = 30,
+            avifNativePresent = false,
+            jxlNativePresent = false,
+            libRawNativePresent = false,
+            lgplFfmpegPresent = false,
+        ).associateBy { it.formatId }
+        assertFalse(unbundledFullCaps.getValue("avif").enabledInCurrentEdition)
+        assertFalse(unbundledFullCaps.getValue("jxl").enabledInCurrentEdition)
+        assertFalse(unbundledFullCaps.getValue("video_lgpl_ffmpeg").enabledInCurrentEdition)
+        assertTrue(unbundledFullCaps.getValue("camera_raw").enabledInCurrentEdition) // Embedded preview fast-path
+        assertTrue(unbundledFullCaps.getValue("camera_raw").strategy.contains("Embedded JPEG preview only"))
     }
 
     private fun buildSyntheticJpegPayload(bodyBytes: Int): ByteArray {

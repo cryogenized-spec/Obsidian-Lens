@@ -269,4 +269,85 @@ class CryptoVaultTest {
         assertNull(exifAfter.getAttribute(ExifInterface.TAG_ARTIST))
         assertNull(exifAfter.getAttribute(ExifInterface.TAG_BODY_SERIAL_NUMBER))
     }
+
+    @Test
+    fun vaultRestoreBeforeDelete_preservesEncryptedFileWhenLockedAndRestoresExactBytesWhenUnlocked() = runTest {
+        val testScope = TestScope(UnconfinedTestDispatcher(testScheduler))
+        val dsFile = File(tempFolder.newFolder("ds3"), "vault_restore_test.preferences_pb")
+        val prefsDataStore = PreferenceDataStoreFactory.create(
+            scope = testScope.backgroundScope,
+            produceFile = { dsFile },
+        )
+        val keyProvider = InMemoryTestKeyProvider()
+        val dataStore = EncryptedVaultDataStore(prefsDataStore, keyProvider)
+        val vaultDir = tempFolder.newFolder("obsidian_vault_restore")
+        val mediaStore = VaultMediaStore(vaultDir, dataStore, keyProvider)
+
+        // Biometric-unlocked session wraps DEKs with BIOMETRIC_VAULT_KEY_ALIAS
+        mediaStore.refreshUnlockedManifest(isUnlocked = true, unlockedWithBiometric = true)
+        val originalBytes = ByteArray(96 * 1024).also { SecureRandom().nextBytes(it) }
+        val record = mediaStore.encryptBytesIntoVault(
+            mediaId = "photo_bio_01",
+            fileName = "secret_portrait.jpg",
+            mimeType = "image/jpeg",
+            plaintext = originalBytes,
+        )
+        assertEquals(VaultKeystoreManager.BIOMETRIC_VAULT_KEY_ALIAS, record.wrappedKeyAlias)
+
+        // When locked, restore must fail AND leave the encrypted .obsv file intact
+        mediaStore.lockAndClearInMemoryState()
+        val restoreTarget = File(tempFolder.root, "restored_portrait.jpg")
+        assertNull(mediaStore.restoreVaultFileToFile("photo_bio_01", restoreTarget))
+        assertFalse(restoreTarget.exists())
+        assertTrue(File(vaultDir, record.encryptedFileName).exists())
+
+        // Unlock -> restore exports exact plaintext bytes BEFORE deleting encrypted .obsv copy
+        mediaStore.refreshUnlockedManifest(isUnlocked = true, unlockedWithBiometric = true)
+        val restoredLen = mediaStore.restoreVaultFileToFile("photo_bio_01", restoreTarget)
+        assertEquals(originalBytes.size.toLong(), restoredLen)
+        assertArrayEquals(originalBytes, restoreTarget.readBytes())
+        assertFalse(File(vaultDir, record.encryptedFileName).exists())
+        assertTrue(dataStore.readVaultManifest().isEmpty())
+    }
+
+    @Test
+    fun vaultSessionManager_enforcesPinLockoutAfterRepeatedFailedAttempts() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val testScope = TestScope(dispatcher)
+        val dsFile = File(tempFolder.newFolder("ds4"), "vault_pin_lockout.preferences_pb")
+        val prefsDataStore = PreferenceDataStoreFactory.create(
+            scope = testScope.backgroundScope,
+            produceFile = { dsFile },
+        )
+        val keyProvider = InMemoryTestKeyProvider()
+        val dataStore = EncryptedVaultDataStore(prefsDataStore, keyProvider)
+        dataStore.configureVaultPin("4829")
+
+        var fakeNow = 1_000_000L
+        val session = VaultSessionManager(
+            encryptedDataStore = dataStore,
+            vaultMediaStore = null,
+            keyProvider = keyProvider,
+            scope = testScope,
+            nowMsProvider = { fakeNow },
+        )
+
+        // Enter 5 wrong PINs -> triggers 30s lockout
+        repeat(5) {
+            "0000".forEach { session.appendDigit(it.toString()) }
+        }
+        assertFalse(session.state.value.isUnlocked)
+        assertEquals(5, session.state.value.failedPinAttempts)
+        assertTrue(session.state.value.lockoutUntilEpochMs >= fakeNow + 30_000L)
+
+        // Even the correct PIN is blocked during the lockout window
+        "4829".forEach { session.appendDigit(it.toString()) }
+        assertFalse(session.state.value.isUnlocked)
+
+        // After cooldown expires, correct PIN succeeds and resets failure counter
+        fakeNow += 31_000L
+        "4829".forEach { session.appendDigit(it.toString()) }
+        assertTrue(session.state.value.isUnlocked)
+        assertEquals(0, session.state.value.failedPinAttempts)
+    }
 }

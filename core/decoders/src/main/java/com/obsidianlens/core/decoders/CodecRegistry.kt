@@ -94,8 +94,16 @@ object CodecRegistry {
     fun capabilities(
         edition: AppEdition = AppEdition.current,
         sdkInt: Int = Build.VERSION.SDK_INT,
+        avifNativePresent: Boolean = NativeDecoderBridge.isAvifNativeAvailable(),
+        jxlNativePresent: Boolean = NativeDecoderBridge.isJxlNativeAvailable(),
+        libRawNativePresent: Boolean = NativeDecoderBridge.isLibRawNativeAvailable(),
+        lgplFfmpegPresent: Boolean = NativeDecoderBridge.isLgplFfmpegAvailable(),
     ): List<CodecCapability> {
         val avifUsesPlatform = sdkInt >= Build.VERSION_CODES.S
+        val avifOptionalActive = edition.includesOptionalCodecs && avifNativePresent
+        val jxlOptionalActive = edition.includesOptionalCodecs && jxlNativePresent
+        val libRawActive = edition.includesOptionalCodecs && libRawNativePresent
+        val ffmpegOptionalActive = edition.includesOptionalCodecs && lgplFfmpegPresent
         return listOf(
             CodecCapability(
                 formatId = "jpeg",
@@ -150,11 +158,15 @@ object CodecRegistry {
                 },
                 extensions = listOf("avif", "avis"),
                 isOptionalModule = !avifUsesPlatform,
-                enabledInCurrentEdition = avifUsesPlatform || edition.includesOptionalCodecs,
+                enabledInCurrentEdition = avifUsesPlatform || avifOptionalActive,
                 category = if (avifUsesPlatform) CodecCategory.PLATFORM_IMAGE else CodecCategory.OPTIONAL_IMAGE,
                 license = if (avifUsesPlatform) "AOSP Platform (API 31+)" else "BSD-2-Clause",
                 sizeBudget = if (avifUsesPlatform) "0 KB (Platform)" else "~2–3 MB/ABI",
-                strategy = "API 31+ ImageDecoder; API 24–30 optional libavif + AOM JNI",
+                strategy = when {
+                    avifUsesPlatform -> "API 31+ platform ImageDecoder"
+                    avifOptionalActive -> "Optional libavif + AOM JNI active"
+                    else -> "Not bundled in this build (requires API 31+ or libavif native binary)"
+                },
                 nativeLibraryName = if (avifUsesPlatform) null else "avif_obsidian",
                 pageAligned16Kb = true,
                 isGplFree = true,
@@ -164,26 +176,38 @@ object CodecRegistry {
                 displayName = "JPEG XL (libjxl)",
                 extensions = listOf("jxl"),
                 isOptionalModule = true,
-                enabledInCurrentEdition = edition.includesOptionalCodecs,
+                enabledInCurrentEdition = jxlOptionalActive,
                 category = CodecCategory.OPTIONAL_IMAGE,
                 license = "BSD-3-Clause / Apache-2.0",
                 sizeBudget = "~1.6–2.4 MB/ABI",
-                strategy = "Optional libjxl JNI module (codestream + ISOBMFF container)",
+                strategy = if (jxlOptionalActive) {
+                    "Optional libjxl JNI module active"
+                } else {
+                    "Not bundled in this build (optional libjxl native binary not compiled)"
+                },
                 nativeLibraryName = "jxl_obsidian",
                 pageAligned16Kb = true,
                 isGplFree = true,
             ),
             CodecCapability(
                 formatId = "camera_raw",
-                displayName = "Camera RAW (DNG, CR2, CR3, NEF, ARW, RAF)",
+                displayName = if (libRawActive) {
+                    "Camera RAW (Embedded Preview + LibRaw)"
+                } else {
+                    "Camera RAW (Embedded JPEG Preview)"
+                },
                 extensions = listOf("dng", "cr2", "cr3", "nef", "arw", "raf"),
-                isOptionalModule = true,
-                enabledInCurrentEdition = true, // Grid embedded JPEG preview works in both editions
+                isOptionalModule = !libRawActive,
+                enabledInCurrentEdition = true, // Pure-Kotlin embedded JPEG preview works in both editions
                 category = CodecCategory.CAMERA_RAW,
-                license = "LGPL-2.1 / CDDL-1.0 (LibRaw)",
-                sizeBudget = "0 KB grid • ~2.1 MB/ABI LibRaw",
-                strategy = "Grid: zero-JNI embedded JPEG preview; Zoom/Export only: LibRaw",
-                nativeLibraryName = "raw_obsidian",
+                license = if (libRawActive) "LGPL-2.1 / CDDL-1.0 (LibRaw)" else "Apache-2.0 (Pure Kotlin)",
+                sizeBudget = if (libRawActive) "0 KB grid • ~2.1 MB/ABI LibRaw" else "0 KB (Embedded preview only)",
+                strategy = if (libRawActive) {
+                    "Grid: zero-JNI embedded JPEG preview; Zoom/Export: LibRaw full demosaic"
+                } else {
+                    "Embedded JPEG preview only (optional LibRaw native binary not compiled)"
+                },
+                nativeLibraryName = if (libRawActive) "raw_obsidian" else null,
                 pageAligned16Kb = true,
                 isGplFree = true,
             ),
@@ -192,11 +216,15 @@ object CodecRegistry {
                 displayName = "MKV / AVI / AC-3 / DTS / E-AC-3 / TrueHD",
                 extensions = listOf("mkv", "avi", "mka", "ts", "m2ts"),
                 isOptionalModule = true,
-                enabledInCurrentEdition = edition.includesOptionalCodecs,
+                enabledInCurrentEdition = ffmpegOptionalActive,
                 category = CodecCategory.VIDEO_AUDIO,
                 license = "LGPL-2.1 (No GPL codecs)",
                 sizeBudget = "~8.7 MB libffmpegJNI.so (or ~11.1 MB libmpv)",
-                strategy = "Media3 Hardware MediaCodec + LGPL-only FfmpegAudioRenderer",
+                strategy = if (ffmpegOptionalActive) {
+                    "Media3 Hardware MediaCodec + LGPL-only FfmpegAudioRenderer active"
+                } else {
+                    "Platform MediaCodec only (optional LGPL libffmpegJNI.so not bundled)"
+                },
                 nativeLibraryName = "ffmpegJNI",
                 pageAligned16Kb = true,
                 isGplFree = true,

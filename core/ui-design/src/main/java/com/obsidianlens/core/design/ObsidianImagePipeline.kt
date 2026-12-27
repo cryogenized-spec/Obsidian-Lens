@@ -41,7 +41,10 @@ object ObsidianImagePipeline {
     const val DISK_CACHE_MAX_BYTES: Long = 384L * 1024L * 1024L // 384 MB LRU disk cache
     const val DISK_CACHE_DIR_NAME: String = "obsidian_coil3_thumbnails"
 
-    fun createImageLoader(context: Context): ImageLoader {
+    fun createImageLoader(
+        context: Context,
+        extraComponents: coil3.ComponentRegistry.Builder.() -> Unit = {},
+    ): ImageLoader {
         val appContext = context.applicationContext
         val cacheDir = File(appContext.cacheDir, DISK_CACHE_DIR_NAME)
         return ImageLoader.Builder(appContext)
@@ -57,6 +60,7 @@ object ObsidianImagePipeline {
                     .build()
             }
             .components {
+                extraComponents()
                 add(PluggableFormatCoilDecoder.Factory())
                 add(SvgDecoder.Factory())
                 add(VideoFrameThumbnailFetcher.Factory(appContext))

@@ -92,6 +92,7 @@ fun ObsidianAsyncPhoto(
         tone.warmth == 0f
 
     val model: Any = remember(contentUri, remoteUrl, preferLocalRes, fallbackRes, isThumbnail, isDefaultTone, sizeResolver) {
+        val isVaultUri = contentUri?.startsWith("obsidian-vault://", ignoreCase = true) == true
         val data: Any = when {
             !contentUri.isNullOrEmpty() -> contentUri
             preferLocalRes || remoteUrl.isNullOrEmpty() -> fallbackRes
@@ -102,9 +103,9 @@ fun ObsidianAsyncPhoto(
             .size(sizeResolver)
             .scale(if (contentScale == ContentScale.Fit) Scale.FIT else Scale.FILL)
             .precision(if (isThumbnail) Precision.INEXACT else Precision.EXACT)
-            .allowHardware(isDefaultTone)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .diskCachePolicy(CachePolicy.ENABLED)
+            .allowHardware(isDefaultTone && !isVaultUri)
+            .memoryCachePolicy(if (isVaultUri) CachePolicy.DISABLED else CachePolicy.ENABLED)
+            .diskCachePolicy(if (isVaultUri) CachePolicy.DISABLED else CachePolicy.ENABLED)
             .crossfade(if (isThumbnail) 0 else 140)
             .build()
     }

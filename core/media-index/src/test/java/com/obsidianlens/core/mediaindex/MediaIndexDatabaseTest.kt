@@ -302,6 +302,20 @@ class MediaIndexDatabaseTest {
         val largeVideos = dao.observeLargeVideos().first()
         assertEquals(listOf(504L), largeVideos.map { it.id })
 
+        // Unhashed photos with matching size/timestamp must NOT be blindly flagged as duplicates
+        val unhashedCandidates = dao.observeDuplicateCandidates().first()
+        assertTrue(unhashedCandidates.isEmpty())
+
+        // Once perceptual hashes (dHash + pHash) are computed, candidates are surfaced safely
+        val hashedExif = MediaEntityMapper.updateLocalIntelligence(
+            existingExifJson = rawPhoto.exifJson,
+            dHash = 0x123456789ABCDEF0L,
+            pHash = 0x0FEDCBA987654321L,
+            cropHash = 0x123456789ABCDEF0L,
+            dominantColor = ColorTag.AMETHYST,
+        )
+        dao.updateExifJson(501L, hashedExif)
+        dao.updateExifJson(502L, hashedExif)
         val duplicates = dao.observeDuplicateCandidates().first()
         assertEquals(setOf(501L, 502L), duplicates.map { it.id }.toSet())
 

@@ -63,9 +63,23 @@ object NativeDecoderBridge {
         return loaded
     }
 
+    fun compiledCapabilityTokens(): Set<String> {
+        if (!isUmbrellaNativeAvailable()) return emptySet()
+        return runCatching {
+            nativeGetCompiledCapabilities()
+                .split(';')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    private fun hasCompiledNativeCapability(prefix: String): Boolean =
+        compiledCapabilityTokens().any { it.startsWith(prefix) }
+
     fun isAvifNativeAvailable(): Boolean {
         avifNativeLoaded?.let { return it }
-        val loaded = isUmbrellaNativeAvailable() ||
+        val loaded = hasCompiledNativeCapability("avif=") ||
             tryLoad("avif_obsidian") ||
             tryLoad("avif_android") ||
             hasClass("org.aomedia.avif.android.AvifDecoder")
@@ -75,7 +89,7 @@ object NativeDecoderBridge {
 
     fun isJxlNativeAvailable(): Boolean {
         jxlNativeLoaded?.let { return it }
-        val loaded = isUmbrellaNativeAvailable() ||
+        val loaded = hasCompiledNativeCapability("jxl=") ||
             tryLoad("jxl_obsidian") ||
             tryLoad("jxlcoder") ||
             hasClass("com.awxkee.jxlcoder.JxlCoder")
@@ -85,7 +99,7 @@ object NativeDecoderBridge {
 
     fun isLibRawNativeAvailable(): Boolean {
         rawNativeLoaded?.let { return it }
-        val loaded = isUmbrellaNativeAvailable() ||
+        val loaded = hasCompiledNativeCapability("raw=") ||
             tryLoad("raw_obsidian") ||
             tryLoad("raw")
         rawNativeLoaded = loaded
@@ -95,7 +109,7 @@ object NativeDecoderBridge {
     fun isLgplFfmpegAvailable(): Boolean {
         lgplFfmpegLoaded?.let { return it }
         val hasRenderer = hasClass("androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer")
-        val hasNative = tryLoad("ffmpegJNI")
+        val hasNative = hasCompiledNativeCapability("audio=ffmpeg") || tryLoad("ffmpegJNI")
         val loaded = hasRenderer && hasNative
         lgplFfmpegLoaded = loaded
         return loaded

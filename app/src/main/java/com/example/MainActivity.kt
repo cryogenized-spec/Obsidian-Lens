@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -140,6 +141,12 @@ private fun ObsidianLensNavShell(
         viewModel.onTrashRequestResult(granted = result.resultCode == Activity.RESULT_OK)
     }
 
+    val deleteIntentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        viewModel.onDeleteRequestResult(granted = result.resultCode == Activity.RESULT_OK)
+    }
+
     val geoNamesImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -153,10 +160,22 @@ private fun ObsidianLensNavShell(
         trashIntentLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
     }
 
+    LaunchedEffect(uiState.pendingDeleteRequest) {
+        val pending = uiState.pendingDeleteRequest ?: return@LaunchedEffect
+        deleteIntentLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshPermissionsAndSync()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.refreshPermissionsAndSync()
+                Lifecycle.Event.ON_STOP -> {
+                    // Automatically re-lock Vault and purge decrypted RAM caches whenever app backgrounds
+                    if (viewModel.uiState.value.vaultLockState.isUnlocked) {
+                        viewModel.lockVault()
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -186,6 +205,25 @@ private fun ObsidianLensNavShell(
         AppRoutes.SEARCH -> ObsidianNavTab.SEARCH
         AppRoutes.VAULT -> ObsidianNavTab.VAULT
         else -> null
+    }
+
+    val viewingVaultMedia = currentRoute == AppRoutes.VIEWER &&
+        backStackEntry?.arguments?.getString("mediaId")
+            ?.let { Uri.decode(it) }
+            ?.let { viewModel.findItemById(it)?.isInVault == true } == true
+
+    // Enforce FLAG_SECURE while on the Vault screen or viewing Vault media to block screenshots & Recents thumbnails
+    val protectScreenWithFlagSecure = currentRoute == AppRoutes.VAULT || viewingVaultMedia
+    DisposableEffect(context, protectScreenWithFlagSecure) {
+        val window = context.findFragmentActivity()?.window
+        if (protectScreenWithFlagSecure) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     fun navigateToTab(tab: ObsidianNavTab) {
@@ -404,19 +442,12 @@ private fun ObsidianLensNavShell(
                     onBack = { navController.popBackStack() },
                     onShare = { active ->
                         viewModel.preparePrivacyShare(active) { shareResult ->
-                            val shareIntent = if (shareResult.shareUri != null) {
-                                Intent(Intent.ACTION_SEND).apply {
-                                    type = shareResult.mimeType
-                                    putExtra(Intent.EXTRA_STREAM, shareResult.shareUri)
-                                    putExtra(Intent.EXTRA_SUBJECT, active.title)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                            } else {
-                                Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, active.title)
-                                    putExtra(Intent.EXTRA_TEXT, active.fileName)
-                                }
+                            val shareUri = shareResult.shareUri ?: return@preparePrivacyShare
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = shareResult.mimeType
+                                putExtra(Intent.EXTRA_STREAM, shareUri)
+                                putExtra(Intent.EXTRA_SUBJECT, active.title)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             context.startActivity(
                                 Intent.createChooser(shareIntent, "Share via Obsidian Lens"),

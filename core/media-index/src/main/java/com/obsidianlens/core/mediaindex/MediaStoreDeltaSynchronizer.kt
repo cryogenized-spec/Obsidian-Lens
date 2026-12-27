@@ -432,8 +432,9 @@ class MediaStoreDeltaSynchronizer(
                     fresh
                 } else {
                     fresh.copy(
+                        uri = if (prior.isInVault) prior.uri else fresh.uri,
                         isFavorite = fresh.isFavorite || prior.isFavorite,
-                        isTrashed = fresh.isTrashed || prior.isTrashed,
+                        isTrashed = if (prior.isInVault) false else (fresh.isTrashed || prior.isTrashed),
                         isInVault = prior.isInVault,
                         latLon = fresh.latLon ?: prior.latLon,
                         tags = prior.tags,

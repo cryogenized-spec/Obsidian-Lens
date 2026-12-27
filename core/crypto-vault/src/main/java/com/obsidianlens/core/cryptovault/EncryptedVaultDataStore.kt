@@ -30,6 +30,8 @@ data class VaultMediaRecord(
     val chunkSizeBytes: Int,
     val wrappedDekBase64: String,
     val createdAtMs: Long,
+    val wrappedKeyAlias: String = VaultKeystoreManager.SETTINGS_KEY_ALIAS,
+    val originalMediaUri: String? = null,
 )
 
 data class EncryptedAppSettings(
@@ -193,6 +195,10 @@ class EncryptedVaultDataStore(
                     put("chunkSizeBytes", rec.chunkSizeBytes)
                     put("wrappedDekBase64", rec.wrappedDekBase64)
                     put("createdAtMs", rec.createdAtMs)
+                    put("wrappedKeyAlias", rec.wrappedKeyAlias)
+                    if (!rec.originalMediaUri.isNullOrBlank()) {
+                        put("originalMediaUri", rec.originalMediaUri)
+                    }
                 },
             )
         }
@@ -219,6 +225,11 @@ class EncryptedVaultDataStore(
                             ),
                             wrappedDekBase64 = obj.getString("wrappedDekBase64"),
                             createdAtMs = obj.optLong("createdAtMs", 0L),
+                            wrappedKeyAlias = obj.optString(
+                                "wrappedKeyAlias",
+                                VaultKeystoreManager.SETTINGS_KEY_ALIAS,
+                            ),
+                            originalMediaUri = obj.optString("originalMediaUri", "").takeIf { it.isNotBlank() },
                         ),
                     )
                 }

@@ -74,16 +74,14 @@ interface MediaIndexDao {
         """
         SELECT m.* FROM media_index m
         WHERE m.is_trashed = 0 AND m.is_in_vault = 0
+          AND m.exif_json LIKE '%"dhash"%'
+          AND m.exif_json LIKE '%"phash"%'
           AND EXISTS (
               SELECT 1 FROM media_index other
               WHERE other.id != m.id
                 AND other.is_trashed = 0 AND other.is_in_vault = 0
-                AND (
-                    (other.size_bytes = m.size_bytes AND other.size_bytes > 0
-                        AND other.width = m.width AND other.height = m.height)
-                    OR (other.bucket_id = m.bucket_id
-                        AND ABS(other.date_taken - m.date_taken) <= 3000)
-                )
+                AND other.exif_json LIKE '%"dhash"%'
+                AND other.exif_json LIKE '%"phash"%'
           )
         ORDER BY m.date_taken DESC, m.id DESC
         """,
@@ -125,7 +123,7 @@ interface MediaIndexDao {
     @Query("SELECT * FROM sync_cursor")
     suspend fun getAllSyncCursors(): List<SyncCursorEntity>
 
-    @Query("SELECT id FROM media_index WHERE volume_name = :volumeName")
+    @Query("SELECT id FROM media_index WHERE volume_name = :volumeName AND is_in_vault = 0")
     suspend fun getIdsForVolume(volumeName: String): List<Long>
 
     @Query("SELECT * FROM media_index WHERE id = :id LIMIT 1")
@@ -143,7 +141,7 @@ interface MediaIndexDao {
     @Query("DELETE FROM media_index WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
-    @Query("DELETE FROM media_index WHERE volume_name = :volumeName")
+    @Query("DELETE FROM media_index WHERE volume_name = :volumeName AND is_in_vault = 0")
     suspend fun deleteVolumeRows(volumeName: String)
 
     @Query("DELETE FROM sync_cursor WHERE volume_name = :volumeName")
@@ -157,6 +155,9 @@ interface MediaIndexDao {
 
     @Query("UPDATE media_index SET is_in_vault = :isInVault WHERE id = :id")
     suspend fun updateInVault(id: Long, isInVault: Boolean)
+
+    @Query("UPDATE media_index SET uri = :uri, is_in_vault = :isInVault, is_trashed = 0 WHERE id = :id")
+    suspend fun updateUriAndInVault(id: Long, uri: String, isInVault: Boolean)
 
     @Query("UPDATE media_index SET tags = :tags WHERE id = :id")
     suspend fun updateTags(id: Long, tags: String)

@@ -141,9 +141,11 @@ fun TelephotoZoomablePhoto(
     var zoomedRawBitmap by remember(item.id, item.contentUri) { mutableStateOf<Bitmap?>(null) }
     var rawDecoderBadge by remember(item.id, item.contentUri) { mutableStateOf<String?>(null) }
 
+    val isVaultUri = item.contentUri?.startsWith("obsidian-vault://", ignoreCase = true) == true
+
     LaunchedEffect(isRawPhoto, isZoomedIn, isCurrentPage, item.contentUri) {
         val uriStr = item.contentUri
-        if (isRawPhoto && isZoomedIn && isCurrentPage && zoomedRawBitmap == null && !uriStr.isNullOrBlank()) {
+        if (isRawPhoto && !isVaultUri && isZoomedIn && isCurrentPage && zoomedRawBitmap == null && !uriStr.isNullOrBlank()) {
             val decoded = withContext(Dispatchers.IO) {
                 RawDecoderRouter.decodeUriForStage(
                     context = context,
@@ -164,7 +166,7 @@ fun TelephotoZoomablePhoto(
     // Pre-extract embedded MP4 trailer off main thread for instant press-and-hold playback
     LaunchedEffect(item.contentUri, isMotionPhoto) {
         val uriStr = item.contentUri
-        extractedTrailerFile = if (isMotionPhoto && !uriStr.isNullOrBlank()) {
+        extractedTrailerFile = if (isMotionPhoto && !isVaultUri && !uriStr.isNullOrBlank()) {
             MotionPhotoParser.extractTrailerToCacheFile(context, Uri.parse(uriStr))
         } else {
             null
@@ -183,6 +185,7 @@ fun TelephotoZoomablePhoto(
         item.fallbackRes,
         isDefaultTone,
         zoomedRawBitmap,
+        isVaultUri,
     ) {
         val data: Any = when {
             zoomedRawBitmap != null -> zoomedRawBitmap!!
@@ -193,9 +196,9 @@ fun TelephotoZoomablePhoto(
         ImageRequest.Builder(context)
             .data(data)
             .precision(Precision.EXACT)
-            .allowHardware(isDefaultTone && zoomedRawBitmap == null)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .diskCachePolicy(CachePolicy.ENABLED)
+            .allowHardware(isDefaultTone && zoomedRawBitmap == null && !isVaultUri)
+            .memoryCachePolicy(if (isVaultUri) CachePolicy.DISABLED else CachePolicy.ENABLED)
+            .diskCachePolicy(if (isVaultUri) CachePolicy.DISABLED else CachePolicy.ENABLED)
             .build()
     }
 

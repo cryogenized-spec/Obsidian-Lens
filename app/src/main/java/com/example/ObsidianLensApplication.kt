@@ -9,6 +9,8 @@ import com.obsidianlens.core.design.ObsidianImagePipeline
 class ObsidianLensApplication : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
-        return ObsidianImagePipeline.createImageLoader(context)
+        return ObsidianImagePipeline.createImageLoader(context) {
+            add(VaultEncryptedCoilFetcher.Factory())
+        }
     }
 }
