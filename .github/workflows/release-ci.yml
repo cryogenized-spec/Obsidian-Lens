@@ -17,11 +17,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Configure Preinstalled Android SDK & Licenses
         shell: bash
@@ -50,13 +50,22 @@ jobs:
 
       - name: Run Edge-Case QA Matrix & Multi-Module Unit Tests
         run: |
-          ./gradlew --no-configuration-cache \
+          ./gradlew --no-configuration-cache --continue \
             :app:testDebugUnitTest \
             :core:media-index:testDebugUnitTest \
             :core:decoders:testDebugUnitTest \
             :core:crypto-vault:testDebugUnitTest \
             :feature:viewer:testDebugUnitTest \
             :feature:search-map:testDebugUnitTest
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: '**/build/test-results/testDebugUnitTest/*.xml'
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Prepare Release Signing Keystore
         env:

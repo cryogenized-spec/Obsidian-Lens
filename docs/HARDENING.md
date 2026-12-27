@@ -20,7 +20,7 @@ This change preserves the existing UI, package ID, encrypted file format and off
 - Python release verifier regressions: run `python3 -m unittest discover -s scripts -p 'test_*.py' -v`.
 - Android regressions added for existing reader revocation, duplicate import refusal, biometric-only key access after PIN unlock, and manifest retention on a filesystem deletion failure.
 - Local Android build was attempted but Gradle distribution download was blocked by network access. No Android compilation or device behavior has been independently verified yet.
-- CI confirmed SDK 37 installation fails (run 52106558565). Candidate compile/target SDK moved to Android 16 (API 36), preserving minSdk 24. Prior CI also encountered Maven Central HTTP 429. Build/test still pending.
+- CI confirmed SDK 37 installation fails (run 52106558565). Candidate compile/target SDK moved to Android 16 (API 36), preserving minSdk 24. Prior CI also encountered Maven Central HTTP 429. SDK 36 CI setup succeeded and app debug compiled (run 52106705019); JDK 17 could not run the existing API 36 Robolectric test. CI now uses JDK 21, runs all requested suites even if one fails, and uploads test XML. Full test/release result pending.
 
 ## Remaining release blockers / follow-up
 - Device-test import/lock/reopen, biometric expiry, picker reauthentication, restore publication failure, video remux, images with metadata, permission revocation, and deletion. Use disposable test files only.
