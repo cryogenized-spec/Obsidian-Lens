@@ -33,6 +33,8 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.HdrOn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +79,7 @@ fun FullscreenViewerScreen(
     onBack: () -> Unit,
     onShare: (MediaItem) -> Unit,
     onEdit: (MediaItem) -> Unit,
+    onMakeSticker: (MediaItem) -> Unit,
     onToggleFavorite: (MediaItem) -> Unit,
     onTrash: (MediaItem) -> Unit,
     onAddTag: (String, String) -> Unit,
@@ -113,6 +116,9 @@ fun FullscreenViewerScreen(
     var durationMs by remember(activeItem.id) { mutableLongStateOf(defaultDurationMs) }
     var seekRequestMs by remember(activeItem.id) { mutableStateOf<Long?>(null) }
     var showExifSheet by remember { mutableStateOf(false) }
+    var showEditMenu by remember(activeItem.id) { mutableStateOf(false) }
+    val canMakeSticker = !activeItem.isVideo && !activeItem.isInVault && !activeItem.isTrashed &&
+        activeItem.contentUri?.startsWith("content://") == true
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
 
     // Android 14+ Ultra HDR gain-map window color mode toggle vs. SDR fallback
@@ -426,16 +432,27 @@ fun FullscreenViewerScreen(
                                 .weight(1f)
                                 .testTag("viewer_share_button"),
                         )
-                        ViewerActionItem(
-                            icon = Icons.Outlined.Tune,
-                            label = "Edit",
-                            labelColor = colors.onSurfaceVariant,
-                            iconTint = colors.onSurface,
-                            onClick = { onEdit(activeItem) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("viewer_edit_button"),
-                        )
+                        Box(Modifier.weight(1f)) {
+                            ViewerActionItem(
+                                icon = Icons.Outlined.Tune,
+                                label = "Edit",
+                                labelColor = colors.onSurfaceVariant,
+                                iconTint = colors.onSurface,
+                                onClick = { if (canMakeSticker) showEditMenu = true else onEdit(activeItem) },
+                                modifier = Modifier.fillMaxWidth().testTag("viewer_edit_button"),
+                            )
+                            DropdownMenu(expanded = showEditMenu, onDismissRequest = { showEditMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Edit photo") },
+                                    onClick = { showEditMenu = false; onEdit(activeItem) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Make sticker") },
+                                    onClick = { showEditMenu = false; onMakeSticker(activeItem) },
+                                    modifier = Modifier.testTag("viewer_make_sticker"),
+                                )
+                            }
+                        }
                         ViewerActionItem(
                             icon = if (activeItem.isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
                             label = "Fav",

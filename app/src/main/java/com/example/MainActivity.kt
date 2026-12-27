@@ -63,6 +63,7 @@ import com.obsidianlens.core.design.ObsidianTheme
 import com.obsidianlens.core.mediaindex.MediaAccessLevel
 import com.obsidianlens.core.mediaindex.MediaPermissions
 import com.obsidianlens.feature.editor.MinimalEditorScreen
+import com.obsidianlens.feature.editor.StickerEditorScreen
 import com.obsidianlens.feature.searchmap.SearchCleanupScreen
 import com.obsidianlens.feature.timeline.AlbumDetailScreen
 import com.obsidianlens.feature.timeline.AlbumsScreen
@@ -77,10 +78,12 @@ private object AppRoutes {
     const val VAULT = "vault"
     const val VIEWER = "viewer/{mediaId}"
     const val EDITOR = "editor/{mediaId}"
+    const val STICKER = "sticker/{mediaId}"
     const val ALBUM_DETAIL = "album_detail/{albumKey}"
 
     fun viewer(mediaId: String) = "viewer/${Uri.encode(mediaId)}"
     fun editor(mediaId: String) = "editor/${Uri.encode(mediaId)}"
+    fun sticker(mediaId: String) = "sticker/${Uri.encode(mediaId)}"
     fun albumDetail(albumKey: String) = "album_detail/${Uri.encode(albumKey)}"
 }
 
@@ -486,6 +489,11 @@ private fun ObsidianLensNavShell(
                             if (active.isInVault) viewModel.onVaultAuthMessage("Restore Vault media before editing")
                             else navController.navigate(AppRoutes.editor(active.id))
                         },
+                        onMakeSticker = { active ->
+                            if (!active.isInVault && !active.isTrashed && !active.isVideo &&
+                                active.contentUri?.startsWith("content://") == true
+                            ) navController.navigate(AppRoutes.sticker(active.id))
+                        },
                         onToggleFavorite = { active ->
                             viewModel.toggleFavorite(active.id)
                         },
@@ -505,6 +513,27 @@ private fun ObsidianLensNavShell(
                             navController.popBackStack()
                         },
                     )
+                }
+
+                composable(
+                    route = AppRoutes.STICKER,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = uiState.items.find { it.id == mediaId }
+                    val uri = item?.contentUri
+                    if (item == null || item.isInVault || item.isTrashed || item.isVideo ||
+                        uri == null || !uri.startsWith("content://")
+                    ) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                        LaunchedEffect(mediaId) { navController.popBackStack() }
+                    } else {
+                        StickerEditorScreen(
+                            sourceUri = Uri.parse(uri),
+                            onBack = { navController.popBackStack() },
+                            onSaved = { viewModel.refreshPermissionsAndSync() },
+                        )
+                    }
                 }
 
                 composable(

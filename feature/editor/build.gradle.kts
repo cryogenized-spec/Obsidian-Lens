@@ -25,4 +25,8 @@ dependencies {
   implementation(project(":core:ui-design"))
   implementation(project(":core:media-index"))
   implementation(project(":core:decoders"))
+  implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.exifinterface)
+  testImplementation(libs.junit)
 }
