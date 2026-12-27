@@ -458,7 +458,7 @@ fun FullscreenViewerScreen(
                         )
                         ViewerActionItem(
                             icon = Icons.Outlined.Delete,
-                            label = "Trash",
+                            label = if (activeItem.isInVault) "Delete" else "Trash",
                             labelColor = ext.trashWarning,
                             iconTint = ext.trashWarning,
                             onClick = { onTrash(activeItem) },

@@ -127,8 +127,9 @@ object MediaEntityMapper {
             else -> MediaFormatBadge.NONE
         }
 
+        val isVault = entity.isInVault || entity.uri.startsWith("obsidian-vault://", ignoreCase = true)
         val (sectionKey, sectionSubtitle) = when {
-            entity.isInVault -> "Encrypted Vault" to "AES-256-GCM"
+            isVault -> "Encrypted Vault" to "AES-256-GCM"
             entity.isTrashed -> "Recycle Bin" to "30 DAYS LEFT"
             else -> computeDateSection(entity.dateTaken, nowMillis, entity.dateModified)
         }
@@ -225,8 +226,8 @@ object MediaEntityMapper {
             isAnimated = isAnimated,
             isScreenshot = isScreenshot,
             isFavorite = entity.isFavorite,
-            isTrashed = entity.isTrashed,
-            isInVault = entity.isInVault,
+            isTrashed = entity.isTrashed && !isVault,
+            isInVault = isVault,
             tags = parseTags(entity.tags),
             dominantColor = colorTag,
             contentUri = entity.uri,

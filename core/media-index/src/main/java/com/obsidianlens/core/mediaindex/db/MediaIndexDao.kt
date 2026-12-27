@@ -25,15 +25,15 @@ interface MediaIndexDao {
     suspend fun getAllSnapshot(): List<MediaIndexEntity>
 
     @Query(
-        "SELECT * FROM media_index WHERE is_trashed = 0 AND is_in_vault = 0 ORDER BY date_taken DESC, id DESC",
+        "SELECT * FROM media_index WHERE is_trashed = 0 AND is_in_vault = 0 AND uri NOT LIKE 'obsidian-vault://%' ORDER BY date_taken DESC, id DESC",
     )
     fun pagingSourceTimeline(): PagingSource<Int, MediaIndexEntity>
 
-    @Query("SELECT COUNT(*) FROM media_index WHERE is_trashed = 0 AND is_in_vault = 0")
+    @Query("SELECT COUNT(*) FROM media_index WHERE is_trashed = 0 AND is_in_vault = 0 AND uri NOT LIKE 'obsidian-vault://%'")
     fun observeTimelineCount(): Flow<Int>
 
     @Query(
-        "SELECT date_taken FROM media_index WHERE is_trashed = 0 AND is_in_vault = 0 ORDER BY date_taken DESC, id DESC",
+        "SELECT date_taken FROM media_index WHERE is_trashed = 0 AND is_in_vault = 0 AND uri NOT LIKE 'obsidian-vault://%' ORDER BY date_taken DESC, id DESC",
     )
     fun observeTimelineTimestamps(): Flow<List<Long>>
 
@@ -42,7 +42,7 @@ interface MediaIndexDao {
     @Query(
         """
         SELECT * FROM media_index
-        WHERE is_trashed = 0 AND is_in_vault = 0
+        WHERE is_trashed = 0 AND is_in_vault = 0 AND uri NOT LIKE 'obsidian-vault://%'
           AND strftime('%m-%d', date_taken / 1000, 'unixepoch', 'localtime') = :monthDay
         ORDER BY date_taken DESC, id DESC
         """,
@@ -52,7 +52,7 @@ interface MediaIndexDao {
     @Query(
         """
         SELECT * FROM media_index
-        WHERE is_trashed = 0 AND is_in_vault = 0
+        WHERE is_trashed = 0 AND is_in_vault = 0 AND uri NOT LIKE 'obsidian-vault://%'
           AND (LOWER(relative_path) LIKE '%screenshot%' OR LOWER(display_name) LIKE '%screenshot%')
         ORDER BY date_taken DESC, id DESC
         """,
@@ -62,7 +62,7 @@ interface MediaIndexDao {
     @Query(
         """
         SELECT * FROM media_index
-        WHERE is_trashed = 0 AND is_in_vault = 0
+        WHERE is_trashed = 0 AND is_in_vault = 0 AND uri NOT LIKE 'obsidian-vault://%'
           AND LOWER(mime_type) LIKE 'video/%'
           AND size_bytes >= :minBytes
         ORDER BY size_bytes DESC, date_taken DESC
@@ -73,13 +73,13 @@ interface MediaIndexDao {
     @Query(
         """
         SELECT m.* FROM media_index m
-        WHERE m.is_trashed = 0 AND m.is_in_vault = 0
+        WHERE m.is_trashed = 0 AND m.is_in_vault = 0 AND m.uri NOT LIKE 'obsidian-vault://%'
           AND m.exif_json LIKE '%"dhash"%'
           AND m.exif_json LIKE '%"phash"%'
           AND EXISTS (
               SELECT 1 FROM media_index other
               WHERE other.id != m.id
-                AND other.is_trashed = 0 AND other.is_in_vault = 0
+                AND other.is_trashed = 0 AND other.is_in_vault = 0 AND other.uri NOT LIKE 'obsidian-vault://%'
                 AND other.exif_json LIKE '%"dhash"%'
                 AND other.exif_json LIKE '%"phash"%'
           )
@@ -123,7 +123,7 @@ interface MediaIndexDao {
     @Query("SELECT * FROM sync_cursor")
     suspend fun getAllSyncCursors(): List<SyncCursorEntity>
 
-    @Query("SELECT id FROM media_index WHERE volume_name = :volumeName AND is_in_vault = 0")
+    @Query("SELECT id FROM media_index WHERE volume_name = :volumeName AND is_in_vault = 0 AND uri NOT LIKE 'obsidian-vault://%'")
     suspend fun getIdsForVolume(volumeName: String): List<Long>
 
     @Query("SELECT * FROM media_index WHERE id = :id LIMIT 1")
@@ -141,11 +141,14 @@ interface MediaIndexDao {
     @Query("DELETE FROM media_index WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
-    @Query("DELETE FROM media_index WHERE volume_name = :volumeName AND is_in_vault = 0")
+    @Query("DELETE FROM media_index WHERE volume_name = :volumeName AND is_in_vault = 0 AND uri NOT LIKE 'obsidian-vault://%'")
     suspend fun deleteVolumeRows(volumeName: String)
 
     @Query("DELETE FROM sync_cursor WHERE volume_name = :volumeName")
     suspend fun deleteSyncCursor(volumeName: String)
+
+    @Query("UPDATE media_index SET is_in_vault = 1, is_trashed = 0 WHERE uri LIKE 'obsidian-vault://%' AND (is_in_vault = 0 OR is_trashed = 1)")
+    suspend fun repairEncryptedVaultFlags()
 
     @Query("UPDATE media_index SET is_favorite = :isFavorite WHERE id = :id")
     suspend fun updateFavorite(id: Long, isFavorite: Boolean)

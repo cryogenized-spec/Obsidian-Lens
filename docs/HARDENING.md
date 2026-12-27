@@ -5,6 +5,7 @@ Base: 41d72ab4e89fa3e1048587d017d157e34f86fc31
 This change preserves the existing UI, package ID, encrypted file format and offline libre configuration. It is a review candidate, not a verified release.
 
 ## Changes
+- Encrypted URI rows cannot enter the ordinary recycle bin; Vault deletion asks for explicit confirmation in the unlocked viewer. Legacy incorrect flags are repaired, and indexing does not overwrite encrypted rows when a source ID is reused.
 - Vault views are disposed when locked, active random-access readers are closed, pending auth is cancelled, and encrypted image byte buffers are cleared after decoding. A picker selection waits for reauthentication after the system picker backgrounds the application.
 - Import verifies encrypted content by decrypting it to a digest and comparing the original input digest before committing. Existing encrypted files/records are not overwritten; unknown-length sources are counted without a plaintext cache file. Biometric-key wrapping no longer silently falls back to the app key.
 - MediaStore restoration checks publication and reads the result back before changing the gallery index. The encrypted source is removed only after a successful index update. Failed filesystem deletions keep the manifest and index entry. Manifest updates are atomic DataStore edits; an unreadable manifest fails closed.

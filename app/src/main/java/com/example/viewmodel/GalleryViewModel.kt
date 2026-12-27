@@ -479,7 +479,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
      */
     private fun requestTrashBatch(mediaIds: List<String>, isTrashed: Boolean) {
         val targets = mediaIds.mapNotNull { id -> _uiState.value.items.find { it.id == id } }
-        if (targets.isEmpty()) return
+            .filterNot { it.isInVault || VaultEncryptedMediaDataSource.isVaultUri(it.contentUri) }
+        if (targets.isEmpty()) {
+            _uiState.update { it.copy(snackbarMessage = "Vault items can be deleted only from the unlocked Vault") }
+            return
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val mediaStoreUris = targets.mapNotNull { item ->
@@ -529,9 +533,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             mediaIds.forEach { id ->
                 repository.persistTrashed(id, isTrashed)
-                if (isTrashed) {
-                    repository.persistInVault(id, false)
-                }
+
             }
         }
         val firstId = mediaIds.firstOrNull()

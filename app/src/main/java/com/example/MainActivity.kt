@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -438,6 +441,22 @@ private fun ObsidianLensNavShell(
                         else -> visibleTimelineItems
                     }
                 }
+                var vaultDeleteId by remember { mutableStateOf<String?>(null) }
+                vaultDeleteId?.let { id ->
+                    AlertDialog(
+                        onDismissRequest = { vaultDeleteId = null },
+                        title = { Text("Delete Vault item?") },
+                        text = { Text("This permanently deletes the encrypted copy. There is no Recycle Bin for Vault items.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                vaultDeleteId = null
+                                viewModel.deletePermanently(id)
+                                navController.popBackStack()
+                            }) { Text("Delete") }
+                        },
+                        dismissButton = { TextButton(onClick = { vaultDeleteId = null }) { Text("Cancel") } },
+                    )
+                }
                 FullscreenViewerScreen(
                     items = viewerCollection,
                     initialMediaId = mediaId,
@@ -466,8 +485,11 @@ private fun ObsidianLensNavShell(
                         viewModel.toggleFavorite(active.id)
                     },
                     onTrash = { active ->
-                        viewModel.moveToTrash(active.id)
-                        navController.popBackStack()
+                        if (active.isInVault) vaultDeleteId = active.id
+                        else {
+                            viewModel.moveToTrash(active.id)
+                            navController.popBackStack()
+                        }
                     },
                     onAddTag = viewModel::addTag,
                     onRemoveTag = viewModel::removeTag,
