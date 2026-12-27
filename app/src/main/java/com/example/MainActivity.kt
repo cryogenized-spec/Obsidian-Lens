@@ -64,6 +64,7 @@ import com.obsidianlens.core.mediaindex.MediaAccessLevel
 import com.obsidianlens.core.mediaindex.MediaPermissions
 import com.obsidianlens.feature.editor.MinimalEditorScreen
 import com.obsidianlens.feature.editor.StickerEditorScreen
+import com.obsidianlens.feature.editor.CollageEditorScreen
 import com.obsidianlens.feature.searchmap.SearchCleanupScreen
 import com.obsidianlens.feature.timeline.AlbumDetailScreen
 import com.obsidianlens.feature.timeline.AlbumsScreen
@@ -79,11 +80,13 @@ private object AppRoutes {
     const val VIEWER = "viewer/{mediaId}"
     const val EDITOR = "editor/{mediaId}"
     const val STICKER = "sticker/{mediaId}"
+    const val COLLAGE = "collage?mediaId={mediaId}"
     const val ALBUM_DETAIL = "album_detail/{albumKey}"
 
     fun viewer(mediaId: String) = "viewer/${Uri.encode(mediaId)}"
     fun editor(mediaId: String) = "editor/${Uri.encode(mediaId)}"
     fun sticker(mediaId: String) = "sticker/${Uri.encode(mediaId)}"
+    fun collage(mediaId: String = "") = "collage?mediaId=${Uri.encode(mediaId)}"
     fun albumDetail(albumKey: String) = "album_detail/${Uri.encode(albumKey)}"
 }
 
@@ -303,6 +306,7 @@ private fun ObsidianLensNavShell(
                             mediaPermissionLauncher.launch(MediaPermissions.requiredRuntimePermissions())
                         },
                         onTriggerDeltaSync = viewModel::triggerManualDeltaSync,
+                        onCreateCollage = { navController.navigate(AppRoutes.collage()) },
                         onMemoryClick = { memory ->
                             if (memory.isCleanupTarget) {
                                 navigateToTab(ObsidianNavTab.SEARCH)
@@ -494,6 +498,11 @@ private fun ObsidianLensNavShell(
                                 active.contentUri?.startsWith("content://") == true
                             ) navController.navigate(AppRoutes.sticker(active.id))
                         },
+                        onMakeCollage = { active ->
+                            if (!active.isInVault && !active.isTrashed && !active.isVideo &&
+                                active.contentUri?.startsWith("content://") == true
+                            ) navController.navigate(AppRoutes.collage(active.id))
+                        },
                         onToggleFavorite = { active ->
                             viewModel.toggleFavorite(active.id)
                         },
@@ -512,6 +521,21 @@ private fun ObsidianLensNavShell(
                             viewModel.moveToVault(active.id)
                             navController.popBackStack()
                         },
+                    )
+                }
+
+                composable(
+                    route = AppRoutes.COLLAGE,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType; defaultValue = "" }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = uiState.items.find { it.id == mediaId }
+                    val uri = item?.takeIf { !it.isInVault && !it.isTrashed && !it.isVideo }
+                        ?.contentUri?.takeIf { it.startsWith("content://") }?.let { Uri.parse(it) }
+                    CollageEditorScreen(
+                        initialUri = uri,
+                        onBack = { navController.popBackStack() },
+                        onSaved = { viewModel.refreshPermissionsAndSync() },
                     )
                 }
 

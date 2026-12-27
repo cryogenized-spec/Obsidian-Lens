@@ -96,6 +96,7 @@ fun PhotosTimelineScreen(
     onManageAccess: () -> Unit,
     onTriggerDeltaSync: () -> Unit,
     onMemoryClick: (MemoryCardData) -> Unit,
+    onCreateCollage: () -> Unit,
     onMediaClick: (MediaItem) -> Unit,
 ) {
     val gridState = rememberLazyGridState()
@@ -258,12 +259,19 @@ fun PhotosTimelineScreen(
                         span = { GridItemSpan(maxLineSpan) },
                         contentType = "memories_section",
                     ) {
-                        MemoriesAndCleanupSection(
-                            isExpanded = isMemoriesExpanded,
-                            memories = memories,
-                            onToggleMemories = onToggleMemories,
-                            onMemoryClick = onMemoryClick,
-                        )
+                        Column {
+                            MemoriesAndCleanupSection(
+                                isExpanded = isMemoriesExpanded,
+                                memories = memories,
+                                onToggleMemories = onToggleMemories,
+                                onMemoryClick = onMemoryClick,
+                            )
+                            TextButton(
+                                onClick = onCreateCollage,
+                                modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp)
+                                    .testTag("timeline_create_collage"),
+                            ) { Text("Create collage") }
+                        }
                     }
 
                     // Room-backed Paging 3 Date Headers & Edge-to-Edge Media Tiles

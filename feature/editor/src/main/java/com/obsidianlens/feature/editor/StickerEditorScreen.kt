@@ -56,14 +56,14 @@ import kotlin.math.roundToInt
 
 private const val MAX_PHOTO_SIDE = 2048
 
-private fun decodeStickerSource(context: Context, uri: Uri): Bitmap {
+internal fun decodeLocalPhoto(context: Context, uri: Uri, maxSide: Int = MAX_PHOTO_SIDE): Bitmap {
     require(uri.scheme == "content") { "Only a local photo can be used." }
     if (Build.VERSION.SDK_INT >= 28) {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val w = info.size.width
             val h = info.size.height
-            val scale = minOf(1f, MAX_PHOTO_SIDE.toFloat() / max(w, h))
+            val scale = minOf(1f, maxSide.toFloat() / max(w, h))
             decoder.setTargetSize((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1))
         }
     }
@@ -72,7 +72,7 @@ private fun decodeStickerSource(context: Context, uri: Uri): Bitmap {
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     require(bounds.outWidth > 0 && bounds.outHeight > 0) { "This photo format could not be opened." }
     var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_PHOTO_SIDE) sample *= 2
+    while (max(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
     val bitmap = resolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
             inSampleSize = sample
@@ -182,7 +182,7 @@ fun StickerEditorScreen(sourceUri: Uri, onBack: () -> Unit, onSaved: () -> Unit)
     var message by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(sourceUri) {
         try {
-            source = withContext(Dispatchers.IO) { decodeStickerSource(context, sourceUri) }
+            source = withContext(Dispatchers.IO) { decodeLocalPhoto(context, sourceUri) }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = "Unable to open this local photo. Try a PNG or JPEG." }
         finally { loading = false }

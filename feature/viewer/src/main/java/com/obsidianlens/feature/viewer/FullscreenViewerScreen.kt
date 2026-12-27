@@ -80,6 +80,7 @@ fun FullscreenViewerScreen(
     onShare: (MediaItem) -> Unit,
     onEdit: (MediaItem) -> Unit,
     onMakeSticker: (MediaItem) -> Unit,
+    onMakeCollage: (MediaItem) -> Unit,
     onToggleFavorite: (MediaItem) -> Unit,
     onTrash: (MediaItem) -> Unit,
     onAddTag: (String, String) -> Unit,
@@ -450,6 +451,11 @@ fun FullscreenViewerScreen(
                                     text = { Text("Make sticker") },
                                     onClick = { showEditMenu = false; onMakeSticker(activeItem) },
                                     modifier = Modifier.testTag("viewer_make_sticker"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Make collage") },
+                                    onClick = { showEditMenu = false; onMakeCollage(activeItem) },
+                                    modifier = Modifier.testTag("viewer_make_collage"),
                                 )
                             }
                         }
