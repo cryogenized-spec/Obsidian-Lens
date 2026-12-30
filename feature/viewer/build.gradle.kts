@@ -32,6 +32,7 @@ dependencies {
   implementation(project(":core:media-index"))
   implementation(project(":core:decoders"))
   implementation(project(":core:crypto-vault"))
+  implementation(libs.androidx.activity.compose)
   implementation(libs.telephoto.zoomable.image.coil3)
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.ui)

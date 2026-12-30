@@ -149,7 +149,7 @@ private fun VaultLockedBody(
     val headline = when (lockState.pinMode) {
         VaultPinMode.CREATE_NEW -> "Create Vault PIN"
         VaultPinMode.CONFIRM_NEW -> "Confirm Vault PIN"
-        VaultPinMode.VERIFY -> "Hardware-Backed Vault"
+        VaultPinMode.VERIFY -> "Encrypted Vault"
     }
 
     Column(
@@ -161,18 +161,17 @@ private fun VaultLockedBody(
         verticalArrangement = Arrangement.Center,
     ) {
         Surface(
-            onClick = onBiometricUnlock,
             shape = CircleShape,
             color = colors.surface.copy(alpha = 0.9f),
             border = BorderStroke(1.dp, ext.glassBorderStrong),
             modifier = Modifier
                 .size(84.dp)
-                .testTag("vault_biometric_hero_button"),
+                .testTag("vault_lock_illustration"),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Rounded.Fingerprint,
-                    contentDescription = stringResource(DesignR.string.cd_biometric),
+                    contentDescription = null,
                     tint = ext.vaultLocked,
                     modifier = Modifier.size(42.dp),
                 )
@@ -518,6 +517,7 @@ private fun VaultUnlockedBody(
                             )
                             TimelineFormatBadge(
                                 badge = item.badge,
+                                durationSeconds = item.videoDurationSeconds,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(6.dp),

@@ -271,14 +271,6 @@ private fun ObsidianLensNavShell(
         uiState.selectedColorFilter,
     ) { viewModel.filteredSearchItems(uiState) }
 
-    val duplicatePreviewPair = remember(uiState.duplicateItems, visibleTimelineItems) {
-        val dups = uiState.duplicateItems
-        Pair(
-            dups.getOrNull(0) ?: visibleTimelineItems.getOrNull(0),
-            dups.getOrNull(1) ?: dups.getOrNull(0) ?: visibleTimelineItems.getOrNull(0),
-        )
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -355,7 +347,6 @@ private fun ObsidianLensNavShell(
                         showDuplicateSheet = uiState.showDuplicateSheet,
                         filteredItems = filteredSearchItems,
                         allTimelineItems = visibleTimelineItems,
-                        duplicatePreviewPair = duplicatePreviewPair,
                         duplicateClusters = uiState.duplicateClusters,
                         intelligenceStatus = uiState.localIntelligenceStatus,
                         geoNamesStatus = uiState.geoNamesStatus,
@@ -480,7 +471,6 @@ private fun ObsidianLensNavShell(
                         items = viewerCollection,
                         initialMediaId = mediaId,
                         stripExifOnShare = uiState.stripExifOnShare,
-                        expandedMapIds = uiState.activeMapExpandedIds,
                         onBack = { navController.popBackStack() },
                         onShare = { active ->
                             viewModel.preparePrivacyShare(active) { shareResult ->
@@ -533,7 +523,6 @@ private fun ObsidianLensNavShell(
                         onAddTag = viewModel::addTag,
                         onRemoveTag = viewModel::removeTag,
                         onToggleStripExif = viewModel::toggleStripExifOnShare,
-                        onToggleMapLayer = viewModel::toggleMapLayer,
                         onMoveToVault = { active ->
                             viewModel.moveToVault(active.id)
                             navController.popBackStack()

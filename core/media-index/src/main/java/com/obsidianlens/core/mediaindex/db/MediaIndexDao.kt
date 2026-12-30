@@ -101,11 +101,14 @@ interface MediaIndexDao {
             COALESCE(SUM(CASE
                 WHEN LOWER(mime_type) LIKE 'video/%' THEN size_bytes ELSE 0 END), 0) AS videos_bytes,
             COALESCE(SUM(CASE
+                WHEN LOWER(mime_type) LIKE 'video/%' THEN 0
+                WHEN LOWER(relative_path) LIKE '%screenshot%' OR LOWER(display_name) LIKE '%screenshot%' THEN 0
                 WHEN LOWER(mime_type) LIKE '%dng%' OR LOWER(mime_type) LIKE '%raw%'
                   OR LOWER(display_name) LIKE '%.dng' OR LOWER(display_name) LIKE '%.arw'
                   OR LOWER(display_name) LIKE '%.cr2' OR LOWER(display_name) LIKE '%.nef'
                 THEN size_bytes ELSE 0 END), 0) AS raw_bytes,
             COALESCE(SUM(CASE
+                WHEN LOWER(mime_type) LIKE 'video/%' THEN 0
                 WHEN LOWER(relative_path) LIKE '%screenshot%' OR LOWER(display_name) LIKE '%screenshot%'
                 THEN size_bytes ELSE 0 END), 0) AS screenshots_bytes
         FROM media_index

@@ -1,6 +1,8 @@
 package com.obsidianlens.feature.viewer
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas as ComposeCanvas
@@ -79,19 +81,19 @@ import com.obsidianlens.core.design.ObsidianAsyncPhoto
 import com.obsidianlens.core.design.ObsidianTheme
 import com.obsidianlens.core.design.R as DesignR
 import com.obsidianlens.core.mediaindex.MediaItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MetadataExifOverlay(
     item: MediaItem,
     stripExifOnShare: Boolean,
-    isMapExpanded: Boolean,
     onDismiss: () -> Unit,
     onAddTag: (String) -> Unit,
     onRemoveTag: (String) -> Unit,
     onToggleStripExif: () -> Unit,
-    onToggleMapLayer: () -> Unit,
     onMoveToVault: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -106,42 +108,44 @@ fun MetadataExifOverlay(
     var xmpSidecarXmlPreview by remember(item.id) { mutableStateOf("") }
     var xmpExportStatus by remember(item.id) { mutableStateOf<String?>(null) }
 
-    var structuredSnapshot by remember(item.id, item.tags, item.editAdjustments) {
-        mutableStateOf(
-            StructuredMetadataReader.buildPreviewStructuredSnapshot(
-                fileName = item.fileName,
-                folderPath = item.folderPath,
-                bucketId = item.bucketId,
-                cameraDevice = item.cameraDevice,
-                aperture = item.aperture,
-                shutterSpeed = item.shutterSpeed,
-                iso = item.iso,
-                focalLength = item.focalLength,
-                dimensions = item.dimensions,
-                formatSummary = item.formatSummary,
-                locationName = item.locationName,
-                coordinates = item.coordinates,
-                tags = item.tags,
-                rotationDegrees = item.editAdjustments.rotationDegrees,
-            ),
-        )
-    }
-
-    LaunchedEffect(item.id, item.contentUri, item.tags, item.editAdjustments) {
-        val uriString = item.contentUri
-        if (!uriString.isNullOrBlank()) {
-            val inspected = StructuredMetadataReader.inspectUri(
-                context = context,
-                contentUri = Uri.parse(uriString),
-                mimeType = item.mimeType,
-            )
-            if (inspected.directories.isNotEmpty()) {
-                structuredSnapshot = inspected
+    val xmpExportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/rdf+xml"),
+    ) { uri ->
+        if (uri != null) {
+            val xml = xmpSidecarXmlPreview
+            scope.launch {
+                val success = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                            output.write(xml.toByteArray(Charsets.UTF_8))
+                        } ?: error("Cannot open selected destination")
+                    }.isSuccess
+                }
+                xmpExportStatus = if (success) "XMP file saved to the selected location" else "Unable to save the XMP file"
+                showXmpSidecarDialog = true
             }
         }
     }
 
-    val effectiveCamera = structuredSnapshot.cameraModel ?: item.cameraDevice
+    // Do not substitute fabricated EXIF, ICC or IPTC directories for unreadable files.
+    var metadataLoading by remember(item.id, item.contentUri) { mutableStateOf(!item.contentUri.isNullOrBlank()) }
+    var structuredSnapshot by remember(item.id, item.contentUri) {
+        mutableStateOf(StructuredMetadataSnapshot(readSourceLabel = "Metadata unavailable"))
+    }
+
+    LaunchedEffect(item.id, item.contentUri) {
+        val uriString = item.contentUri
+        if (!uriString.isNullOrBlank()) {
+            structuredSnapshot = StructuredMetadataReader.inspectUri(
+                context = context,
+                contentUri = Uri.parse(uriString),
+                mimeType = item.mimeType,
+            )
+        }
+        metadataLoading = false
+    }
+
+    val effectiveCamera = structuredSnapshot.cameraModel ?: item.cameraDevice.takeUnless { it == "Local Device" } ?: "Unknown"
     val effectiveAperture = structuredSnapshot.aperture ?: item.aperture
     val effectiveShutter = structuredSnapshot.shutterSpeed ?: item.shutterSpeed
     val effectiveIso = structuredSnapshot.iso ?: item.iso
@@ -299,13 +303,9 @@ fun MetadataExifOverlay(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            TelemetryBadge(effectiveAperture)
-                            TelemetryBadge(effectiveShutter)
-                            TelemetryBadge(effectiveIso)
-                            TelemetryBadge(effectiveFocal)
-                            if (item.bucketId != 0L) {
-                                TelemetryBadge("BUCKET ${item.bucketId}")
-                            }
+                            listOf(effectiveAperture, effectiveShutter, effectiveIso, effectiveFocal)
+                                .filter { it.isNotBlank() && it != "—" }
+                                .forEach { TelemetryBadge(it) }
                         }
                     }
                 }
@@ -322,26 +322,14 @@ fun MetadataExifOverlay(
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.onSurfaceVariant,
                         )
-                        Surface(
+                        if (!item.isInVault && !item.isTrashed) Surface(
                             onClick = {
-                                scope.launch {
-                                    val written = XmpSidecarCodec.writeSidecar(
-                                        context = context,
-                                        mediaId = item.id,
-                                        mediaFileName = item.fileName,
-                                        tags = item.tags,
-                                        rating = if (item.isFavorite) 5 else 0,
-                                        contentUri = item.contentUri?.let { Uri.parse(it) },
-                                    )
-                                    xmpSidecarXmlPreview = written.xmlPreview
-                                    xmpExportStatus = buildString {
-                                        append("Saved ${written.sidecarFile.name}")
-                                        if (written.embeddedXmpUpdated) {
-                                            append(" + embedded XMP")
-                                        }
-                                    }
-                                    showXmpSidecarDialog = true
-                                }
+                                xmpSidecarXmlPreview = XmpSidecarCodec.serializeSidecarXml(
+                                    tags = item.tags,
+                                    rating = if (item.isFavorite) 5 else 0,
+                                    sourceFileName = item.fileName,
+                                )
+                                xmpExportPicker.launch(XmpSidecarCodec.sidecarFileNameFor(item.fileName))
                             },
                             shape = CircleShape,
                             color = colors.surfaceContainer,
@@ -362,7 +350,7 @@ fun MetadataExifOverlay(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = ".XMP Sidecar",
+                                    text = "Export XMP",
                                     style = MonoSm,
                                     color = ext.electricBlue,
                                 )
@@ -469,6 +457,7 @@ fun MetadataExifOverlay(
                 // Expandable Structured EXIF / IPTC / XMP / ICC Inspector (ExifInterface + metadata-extractor)
                 StructuredMetadataInspectorCard(
                     snapshot = structuredSnapshot,
+                    loading = metadataLoading,
                     expanded = showStructuredInspector,
                     selectedCategory = selectedCategory,
                     onToggleExpanded = { showStructuredInspector = !showStructuredInspector },
@@ -526,82 +515,25 @@ fun MetadataExifOverlay(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.surfaceContainer,
-                    border = BorderStroke(1.dp, ext.glassBorder),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                if (item.resolvedLatLon() != null) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surfaceContainer,
+                        border = BorderStroke(1.dp, ext.glassBorder),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.LocationOn,
-                                    contentDescription = null,
-                                    tint = ext.electricBlue,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Column {
-                                    Text(
-                                        text = item.locationName,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = colors.onSurface,
-                                    )
-                                    Text(
-                                        text = item.coordinates,
-                                        style = MonoSm,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                }
+                        Column(Modifier.padding(12.dp)) {
+                            Text("GPS location", style = MaterialTheme.typography.labelLarge)
+                            Text(item.coordinates, style = MonoSm, color = colors.onSurfaceVariant)
+                            if (item.locationName != "GPS location" && item.locationName != "Not tagged") {
+                                Text(item.locationName, style = MonoSm, color = colors.onSurfaceVariant)
                             }
-                            Surface(
-                                onClick = onToggleMapLayer,
-                                shape = CircleShape,
-                                color = colors.surface,
-                                border = BorderStroke(1.dp, ext.glassBorder),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("exif_load_map_button"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Map,
-                                        contentDescription = null,
-                                        tint = ext.electricBlue,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = if (isMapExpanded) "Hide Map" else "Load Map Layer",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.onSurface,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(visible = isMapExpanded) {
-                            OfflineCoordinateMapPreview(coordinates = item.coordinates, city = item.locationName)
+                            Text("Open the photo map in Search to see geotagged photos.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
 
-                if (!item.isInVault) {
+                if (!item.isInVault && !item.isTrashed) {
                     Surface(
                         onClick = onMoveToVault,
                         shape = CircleShape,
@@ -734,6 +666,7 @@ fun MetadataExifOverlay(
 @Composable
 private fun StructuredMetadataInspectorCard(
     snapshot: StructuredMetadataSnapshot,
+    loading: Boolean,
     expanded: Boolean,
     selectedCategory: MetadataCategory?,
     onToggleExpanded: () -> Unit,
@@ -784,7 +717,7 @@ private fun StructuredMetadataInspectorCard(
                             color = colors.onSurface,
                         )
                         Text(
-                            text = "${snapshot.directories.size} directories • ${snapshot.totalTagCount} tags (non-flattened)",
+                            text = if (loading) "Reading file…" else if (snapshot.directories.isEmpty()) "No readable metadata" else "${snapshot.directories.size} directories • ${snapshot.totalTagCount} tags",
                             style = MonoSm,
                             color = colors.onSurfaceVariant,
                         )
@@ -806,7 +739,7 @@ private fun StructuredMetadataInspectorCard(
                 ) {
                     HorizontalDivider(color = ext.glassBorder, thickness = 1.dp)
 
-                    FlowRow(
+                    if (snapshot.directories.isNotEmpty()) FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -854,7 +787,7 @@ private fun StructuredMetadataInspectorCard(
                                         color = colors.onSurfaceVariant,
                                     )
                                 }
-                                dir.tags.take(18).forEach { entry ->
+                                dir.tags.forEach { entry ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -931,58 +864,5 @@ private fun TelemetryBadge(value: String) {
             color = colors.onSurface,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
-    }
-}
-
-@Composable
-private fun OfflineCoordinateMapPreview(
-    coordinates: String,
-    city: String,
-) {
-    val colors = MaterialTheme.colorScheme
-    val ext = ObsidianTheme.colors
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(120.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.background),
-    ) {
-        ComposeCanvas(modifier = Modifier.fillMaxSize()) {
-            val gridStep = 28.dp.toPx()
-            val gridColor = Color(0xFF1E2436)
-            var x = 0f
-            while (x < size.width) {
-                drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-                x += gridStep
-            }
-            var y = 0f
-            while (y < size.height) {
-                drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-                y += gridStep
-            }
-            val center = Offset(size.width * 0.52f, size.height * 0.48f)
-            drawCircle(ext.sapphire.copy(alpha = 0.14f), radius = 44.dp.toPx(), center = center)
-            drawCircle(ext.amethyst.copy(alpha = 0.28f), radius = 22.dp.toPx(), center = center)
-            drawCircle(ext.electricBlue, radius = 6.dp.toPx(), center = center)
-            drawCircle(colors.onSurface, radius = 2.5.dp.toPx(), center = center)
-        }
-        Surface(
-            color = ext.glassSheet,
-            shape = CircleShape,
-            border = BorderStroke(1.dp, ext.glassBorder),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(8.dp),
-        ) {
-            Text(
-                text = "GeoNames offline • $city ($coordinates)",
-                style = MonoSm,
-                color = ext.localOffline,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
     }
 }

@@ -74,7 +74,6 @@ fun FullscreenViewerScreen(
     items: List<MediaItem>,
     initialMediaId: String,
     stripExifOnShare: Boolean,
-    expandedMapIds: Set<String>,
     onBack: () -> Unit,
     onShare: (MediaItem) -> Unit,
     onEdit: (MediaItem) -> Unit,
@@ -87,7 +86,6 @@ fun FullscreenViewerScreen(
     onAddTag: (String, String) -> Unit,
     onRemoveTag: (String, String) -> Unit,
     onToggleStripExif: () -> Unit,
-    onToggleMapLayer: (String) -> Unit,
     onMoveToVault: (MediaItem) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -112,7 +110,7 @@ fun FullscreenViewerScreen(
     var isMuted by remember { mutableStateOf(false) }
     val speedOptions = remember { listOf("1.0x" to 1.0f, "1.5x" to 1.5f, "2.0x" to 2.0f, "0.5x" to 0.5f) }
     var speedIdx by remember { mutableIntStateOf(0) }
-    val defaultDurationMs = (if (activeItem.videoDurationSeconds > 0) activeItem.videoDurationSeconds else 42) * 1000L
+    val defaultDurationMs = activeItem.videoDurationSeconds.coerceAtLeast(0) * 1000L
     var positionMs by remember(activeItem.id) { mutableLongStateOf(0L) }
     var durationMs by remember(activeItem.id) { mutableLongStateOf(defaultDurationMs) }
     var seekRequestMs by remember(activeItem.id) { mutableStateOf<Long?>(null) }
@@ -338,17 +336,7 @@ fun FullscreenViewerScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AnimatedVisibility(visible = activeItem.isVideo) {
-                    val activeAudioEngine = remember(activeItem.fileName, activeItem.mimeType) {
-                        Media3LgplAudioPolicy.resolveVideoAudioEngine(
-                            fileName = activeItem.fileName,
-                            mimeType = activeItem.mimeType,
-                        )
-                    }
-                    val transportDecoderLabel = if (activeItem.isInVault) {
-                        "VAULT • 64KB AEAD STREAM"
-                    } else {
-                        activeAudioEngine.badgeLabel
-                    }
+                    val transportDecoderLabel = if (activeItem.isInVault) "Vault stream" else "Video playback"
                     VideoTransportBar(
                         isPlaying = isPlaying,
                         isMuted = isMuted,
@@ -394,7 +382,7 @@ fun FullscreenViewerScreen(
                                 .weight(1f)
                                 .testTag("viewer_share_button"),
                         )
-                        Box(Modifier.weight(1f)) {
+                        if (canMakeSticker) Box(Modifier.weight(1f)) {
                             ViewerActionItem(
                                 icon = Icons.Outlined.Tune,
                                 label = "Edit",
@@ -450,7 +438,7 @@ fun FullscreenViewerScreen(
                                 .weight(1f)
                                 .testTag("viewer_exif_button"),
                         )
-                        ViewerActionItem(
+                        if (!activeItem.isTrashed) ViewerActionItem(
                             icon = Icons.Outlined.Delete,
                             label = if (activeItem.isInVault) "Delete" else "Trash",
                             labelColor = ext.trashWarning,
@@ -469,12 +457,10 @@ fun FullscreenViewerScreen(
             MetadataExifOverlay(
                 item = activeItem,
                 stripExifOnShare = stripExifOnShare,
-                isMapExpanded = activeItem.id in expandedMapIds,
                 onDismiss = { showExifSheet = false },
                 onAddTag = { tag -> onAddTag(activeItem.id, tag) },
                 onRemoveTag = { tag -> onRemoveTag(activeItem.id, tag) },
                 onToggleStripExif = onToggleStripExif,
-                onToggleMapLayer = { onToggleMapLayer(activeItem.id) },
                 onMoveToVault = {
                     showExifSheet = false
                     onMoveToVault(activeItem)

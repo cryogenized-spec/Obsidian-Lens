@@ -261,7 +261,7 @@ fun PhotosTimelineScreen(
                         contentType = "memories_section",
                     ) {
                         Column {
-                            MemoriesAndCleanupSection(
+                            if (memories.isNotEmpty()) MemoriesAndCleanupSection(
                                 isExpanded = isMemoriesExpanded,
                                 memories = memories,
                                 onToggleMemories = onToggleMemories,
@@ -274,6 +274,16 @@ fun PhotosTimelineScreen(
                                 TextButton(onClick = onCreateDocument,
                                     modifier = Modifier.testTag("timeline_create_document")) { Text("Document studio") }
                             }
+                        }
+                    }
+
+                    if (pagedEntries.itemCount == 0 && pagedEntries.loadState.refresh is androidx.paging.LoadState.NotLoading) {
+                        item(key = "empty_timeline", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = if (permissionState.canReadMedia) "No photos or videos in the accessible library" else "Grant media access to see your photos and videos",
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(20.dp),
+                            )
                         }
                     }
 
@@ -577,18 +587,6 @@ private fun MemoryPreviewCard(
             .testTag("memory_card_${card.id}"),
     ) {
         Column {
-            ObsidianAsyncPhoto(
-                contentUri = null,
-                remoteUrl = card.remoteUrl,
-                fallbackRes = card.fallbackRes,
-                preferLocalRes = card.preferLocalRes,
-                contentDescription = card.title,
-                contentScale = ContentScale.Crop,
-                isThumbnail = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp),
-            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -635,6 +633,7 @@ fun TimelineGridTile(
         if (showFormatBadge) {
             TimelineFormatBadge(
                 badge = item.badge,
+                durationSeconds = item.videoDurationSeconds,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(4.dp),

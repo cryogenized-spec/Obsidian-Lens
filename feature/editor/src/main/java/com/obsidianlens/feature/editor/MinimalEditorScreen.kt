@@ -93,8 +93,8 @@ fun MinimalEditorScreen(
         )
     }
 
-    val modeLabel = if (isLosslessExifOnly) "LOSSLESS EXIF TAG" else "NON-DESTRUCTIVE EDIT"
-    val saveCtaLabel = if (isLosslessExifOnly) "Rotate Lossless" else "Save Copy"
+    val modeLabel = if (isLosslessExifOnly) "ORIGINAL EXIF ROTATION" else "RENDERED COPY"
+    val saveCtaLabel = if (isLosslessExifOnly) "Rotate original" else "Save copy"
 
     Column(
         modifier = Modifier

@@ -373,7 +373,7 @@ fun AlbumsScreen(
                                             color = colors.onSurface,
                                         )
                                         Text(
-                                            text = "16 KB PAGE-ALIGNED • 0 GPL CODECS • $enabledCodecsCount/${codecCapabilities.size} ACTIVE",
+                                            text = "$enabledCodecsCount/${codecCapabilities.size} reported available",
                                             style = MonoSm,
                                             color = ext.localOffline,
                                             maxLines = 1,
@@ -435,7 +435,7 @@ fun AlbumsScreen(
                                                         modifier = Modifier.weight(1f),
                                                     )
                                                     Text(
-                                                        text = if (cap.enabledInCurrentEdition) "ACTIVE" else "OPTIONAL",
+                                                        text = if (cap.enabledInCurrentEdition) "AVAILABLE" else "NOT AVAILABLE",
                                                         style = MonoSm,
                                                         color = if (cap.enabledInCurrentEdition) {
                                                             ext.localOffline
@@ -450,7 +450,7 @@ fun AlbumsScreen(
                                                     color = colors.onSurfaceVariant,
                                                 )
                                                 Text(
-                                                    text = "${cap.license} • ${cap.sizeBudget} • 16 KB",
+                                                    text = cap.license,
                                                     style = MonoSm,
                                                     color = ext.electricBlue,
                                                     maxLines = 1,
@@ -551,6 +551,7 @@ private fun AlbumFolderCard(
                 )
                 TimelineFormatBadge(
                     badge = album.badge,
+                    durationSeconds = album.coverItem.videoDurationSeconds,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(8.dp),
@@ -672,7 +673,7 @@ fun AlbumDetailScreen(
                     )
                     Text(
                         text = if (isRecycleBin) {
-                            "Deleted photos stay here safely for 30 days."
+                            "Deleted media appears here while it remains available for restoration."
                         } else {
                             "Items matching this folder will appear automatically."
                         },

@@ -150,6 +150,18 @@ class MediaIndexDatabaseTest {
         assertTrue(mappedVideo.isVideo)
         assertEquals(MediaFormatBadge.VIDEO_4K, mappedVideo.badge)
         assertEquals(42, mappedVideo.videoDurationSeconds)
+        assertEquals("Not tagged", mappedVideo.locationName)
+        assertEquals("Unknown", mappedVideo.cameraDevice)
+        val staticWebp = MediaEntityMapper.toDomain(sdCardVideo.copy(
+            displayName = "still.webp", mimeType = "image/webp", duration = 0L
+        ), drawables)
+        assertTrue(!staticWebp.isAnimated)
+
+        dao.upsertAll(listOf(sdCardVideo.copy(id = 303L, uri = "content://media/sdcard_1234/video/media/303", displayName = "screenshot_video.mp4", sizeBytes = 100L)))
+        val storage = dao.observeStorageBreakdown().first()
+        assertEquals(155_000_100L, storage.videosBytes)
+        assertEquals(0L, storage.screenshotsBytes)
+        dao.deleteByIds(listOf(303L))
 
         // Verify incremental pruning
         dao.deleteByIds(listOf(202L))

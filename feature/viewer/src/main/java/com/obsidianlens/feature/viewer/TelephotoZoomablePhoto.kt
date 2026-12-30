@@ -206,20 +206,8 @@ fun TelephotoZoomablePhoto(
         buildToneColorFilter(tone)
     }
 
-    // Live motion simulation fallback for bundled sample Motion Photos without an external MP4 trailer
-    val motionTransition = rememberInfiniteTransition(label = "motion_photo_preview")
-    val livePreviewScale by motionTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "motion_scale",
-    )
-
-    val pressAndHoldModifier = if (isMotionPhoto && !isZoomedIn) {
-        Modifier.pointerInput(item.id, isMotionPhoto) {
+    val pressAndHoldModifier = if (extractedTrailerFile != null && !isZoomedIn) {
+        Modifier.pointerInput(item.id, extractedTrailerFile) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
                 val startTime = System.currentTimeMillis()
@@ -257,7 +245,7 @@ fun TelephotoZoomablePhoto(
             contentScale = ContentScale.Fit,
             colorFilter = colorFilter,
             onClick = { onSingleTap() },
-            onLongClick = if (isMotionPhoto) {
+            onLongClick = if (extractedTrailerFile != null) {
                 {
                     isPlayingMotionTrailer = true
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -269,10 +257,6 @@ fun TelephotoZoomablePhoto(
                 .fillMaxSize()
                 .graphicsLayer {
                     rotationZ = tone.rotationDegrees.toFloat()
-                    if (isPlayingMotionTrailer && extractedTrailerFile == null) {
-                        scaleX = livePreviewScale
-                        scaleY = livePreviewScale
-                    }
                 }
                 .testTag("telephoto_zoomable_image_${item.id}"),
         )
@@ -285,13 +269,6 @@ fun TelephotoZoomablePhoto(
             )
         }
 
-        // Auto-release Motion Photo playback if triggered via accessibility long-click
-        LaunchedEffect(isPlayingMotionTrailer) {
-            if (isPlayingMotionTrailer && extractedTrailerFile == null) {
-                delay(3200L)
-                isPlayingMotionTrailer = false
-            }
-        }
 
         // Subtle Motion Photo / Region Tiling HUD pills
         AnimatedVisibility(

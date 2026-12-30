@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -118,7 +119,7 @@ fun ObsidianAsyncPhoto(
         model = model,
         contentDescription = contentDescription,
         placeholder = if (isPreview) fallbackPainter else null,
-        error = fallbackPainter,
+        error = if (isPreview) fallbackPainter else ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
         contentScale = contentScale,
         colorFilter = colorFilter,
         modifier = modifier

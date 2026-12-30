@@ -859,7 +859,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     saturation = adjustments.saturation,
                     warmth = adjustments.warmth,
                 )
-                repository.persistAdjustments(sourceId, adjustments)
+                // A saved copy must not modify the original gallery record. EXIF rotation
+                // is stored in the original file, not additionally applied as a display transform.
                 val msg = when {
                     export.success && export.mode == EditExportMode.LOSSLESS_EXIF_ORIENTATION ->
                         export.outputLabel
@@ -1410,7 +1411,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
 
             val matchesColor = state.selectedColorFilter == null ||
-                item.dominantColor == state.selectedColorFilter
+                (item.dHash != null && item.dominantColor == state.selectedColorFilter)
 
             val matchesQuickFilters = if (state.activeFilters.isEmpty()) {
                 true
