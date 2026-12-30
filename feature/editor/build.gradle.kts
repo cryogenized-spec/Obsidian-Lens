@@ -5,7 +5,7 @@ plugins {
 
 android {
   namespace = "com.obsidianlens.feature.editor"
-  compileSdk { version = release(37) { minorApiLevel = 0 } }
+  compileSdk { version = release(36) { minorApiLevel = 0 } }
 
   defaultConfig {
     minSdk = 24
@@ -25,4 +25,8 @@ dependencies {
   implementation(project(":core:ui-design"))
   implementation(project(":core:media-index"))
   implementation(project(":core:decoders"))
+  implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.exifinterface)
+  testImplementation(libs.junit)
 }

@@ -69,7 +69,8 @@ class RoomMediaIndexRepository(
     offlineOnly: Boolean = true,
 ) : MediaIndexRepository {
 
-    private val seedItems = MutableStateFlow(SeedGalleryFactory.createItems(drawables, offlineOnly))
+    // Demo content is reserved for explicit previews, never the live media library.
+    private val seedItems = MutableStateFlow<List<MediaItem>>(emptyList())
     private val todayMonthDay: String = SimpleDateFormat("MM-dd", Locale.US).format(Date())
 
     private val roomDomainItems: Flow<List<MediaItem>> = dao.observeAll().map { entities ->
@@ -142,7 +143,7 @@ class RoomMediaIndexRepository(
     override val syncStatus: StateFlow<SyncStatus> = synchronizer.status
 
     override val memories: List<MemoryCardData> =
-        SeedGalleryFactory.createMemories(drawables, offlineOnly)
+        emptyList()
 
     override val onThisDayItemsFlow: Flow<List<MediaItem>> = dao.observeOnThisDay(todayMonthDay)
         .map { entities -> entities.map { MediaEntityMapper.toDomain(it, drawables) } }
@@ -171,18 +172,13 @@ class RoomMediaIndexRepository(
         indexedDeviceCount,
     ) { row, roomDups, deviceCount ->
         if (deviceCount > 0) {
-            val dupReclaim = if (roomDups.size > 1) {
-                roomDups.drop(1).sumOf { it.sizeBytes }
-            } else {
-                0L
-            }
             StorageBreakdownStats(
                 photosBytes = row.photosBytes,
                 videosBytes = row.videosBytes,
                 rawBytes = row.rawBytes,
                 screenshotsBytes = row.screenshotsBytes,
                 duplicateCount = roomDups.size,
-                duplicateReclaimableBytes = dupReclaim,
+                duplicateReclaimableBytes = 0L,
                 isLiveFromDevice = true,
             )
         } else {
@@ -228,16 +224,6 @@ class RoomMediaIndexRepository(
                     accentHex = 0xFFF59E0B,
                     targetAlbumKey = "Large Videos",
                     fallbackRes = drawables.surfAction,
-                    preferLocalRes = true,
-                ),
-                MemoryCardData(
-                    id = "mem_duplicates",
-                    title = "Duplicates",
-                    metricLabel = "${duplicates.size} items",
-                    accentHex = 0xFFF59E0B,
-                    targetAlbumKey = "DUPLICATES",
-                    isCleanupTarget = true,
-                    fallbackRes = drawables.neonStreet,
                     preferLocalRes = true,
                 ),
             )
@@ -331,7 +317,7 @@ class RoomMediaIndexRepository(
         if (entityId != null) {
             withContext(Dispatchers.IO) {
                 if (!newUri.isNullOrBlank()) {
-                    dao.updateUriAndInVault(entityId, newUri, isInVault)
+                    check(dao.updateUriAndInVault(entityId, newUri, isInVault) == 1) { "Media index row not found" }
                 } else {
                     dao.updateInVault(entityId, isInVault)
                 }

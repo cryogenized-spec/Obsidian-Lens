@@ -81,7 +81,6 @@ fun SearchCleanupScreen(
     showDuplicateSheet: Boolean,
     filteredItems: List<MediaItem>,
     allTimelineItems: List<MediaItem> = filteredItems,
-    duplicatePreviewPair: Pair<MediaItem?, MediaItem?>,
     duplicateClusters: List<DuplicateCluster> = emptyList(),
     intelligenceStatus: LocalIntelligenceStatus = LocalIntelligenceStatus(),
     geoNamesStatus: GeoNamesStatus = GeoNamesStatus(),
@@ -123,21 +122,9 @@ fun SearchCleanupScreen(
         selectedColorFilter != null
 
     val primaryCluster = duplicateClusters.firstOrNull()
-    val effectiveDupCount = if (duplicateClusters.isNotEmpty()) {
-        duplicateClusters.sumOf { it.allItems.size }
-    } else {
-        storageStats.duplicateCount
-    }
-    val effectiveDupReclaim = if (duplicateClusters.isNotEmpty()) {
-        duplicateClusters.sumOf { it.reclaimableBytes }
-    } else {
-        storageStats.duplicateReclaimableBytes
-    }
-    val effectivePair = if (primaryCluster != null) {
-        primaryCluster.masterItem to primaryCluster.duplicateItems.firstOrNull()
-    } else {
-        duplicatePreviewPair
-    }
+    val effectiveDupCount = duplicateClusters.sumOf { it.allItems.size }
+    val effectivePair = primaryCluster?.let { it.masterItem to it.duplicateItems.firstOrNull() }
+        ?: (null to null)
     val geotaggedCount = allTimelineItems.count { it.resolvedLatLon() != null }
 
     Column(
@@ -233,7 +220,7 @@ fun SearchCleanupScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {
@@ -459,12 +446,13 @@ fun SearchCleanupScreen(
                                 }
                             }
                             Text(
-                                text = "Prompts you to pick Offline Vector Grid or opt-in OpenStreetMap tiles before any tile fetch. Zero silent Google Maps pings.",
+                                text = if (geotaggedCount == 0) "No indexed GPS locations are available." else if (geoNamesStatus.hasNetworkPermission) "Choose an offline grid or opt-in map tiles." else "Approximate offline world map with indexed GPS photo locations.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )
                             Button(
                                 onClick = onOpenPhotoMap,
+                                enabled = geotaggedCount > 0,
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainerHigh),
                                 modifier = Modifier
@@ -536,7 +524,7 @@ fun SearchCleanupScreen(
                                     )
                                 }
                                 Text(
-                                    text = RoomMediaIndexRepository.formatCompactBytes(effectiveDupReclaim),
+                                    text = "$effectiveDupCount candidates",
                                     style = MonoMd,
                                     color = ext.hdrRaw,
                                 )
@@ -608,13 +596,14 @@ fun SearchCleanupScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "$effectiveDupCount perceptual matches",
+                                    text = if (effectiveDupCount == 0) "No similar-photo groups found" else "$effectiveDupCount similar-photo candidates",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.onSurfaceVariant,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Surface(
                                         onClick = onRunIntelligenceScan,
+                                        enabled = !intelligenceStatus.isRunning,
                                         shape = CircleShape,
                                         color = colors.surfaceContainer,
                                         border = BorderStroke(1.dp, ext.glassBorder),
@@ -650,6 +639,7 @@ fun SearchCleanupScreen(
                                     }
                                     Surface(
                                         onClick = onOpenDuplicatesSheet,
+                                        enabled = primaryCluster != null,
                                         shape = CircleShape,
                                         color = colors.surfaceContainerHigh,
                                         modifier = Modifier
@@ -679,10 +669,10 @@ fun SearchCleanupScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         val total = storageStats.totalBytes.toFloat().coerceAtLeast(1f)
-                        val wPhotos = (storageStats.photosBytes / total).coerceAtLeast(0.04f)
-                        val wVideos = (storageStats.videosBytes / total).coerceAtLeast(0.04f)
-                        val wRaw = (storageStats.rawBytes / total).coerceAtLeast(0.04f)
-                        val wScreens = (storageStats.screenshotsBytes / total).coerceAtLeast(0.04f)
+                        val wPhotos = storageStats.photosBytes / total
+                        val wVideos = storageStats.videosBytes / total
+                        val wRaw = storageStats.rawBytes / total
+                        val wScreens = storageStats.screenshotsBytes / total
 
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -694,12 +684,12 @@ fun SearchCleanupScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Storage Breakdown",
+                                    text = "Indexed media storage",
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = colors.onSurface,
                                 )
                                 Text(
-                                    text = RoomMediaIndexRepository.formatCompactBytes(storageStats.totalBytes),
+                                    text = if (storageStats.isLiveFromDevice) RoomMediaIndexRepository.formatCompactBytes(storageStats.totalBytes) else "Not indexed",
                                     style = MonoMd,
                                     color = ext.electricBlue,
                                 )
@@ -713,10 +703,10 @@ fun SearchCleanupScreen(
                                     .background(colors.surfaceContainerHigh),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Box(modifier = Modifier.weight(wPhotos).fillMaxHeight().background(ext.sapphire))
-                                Box(modifier = Modifier.weight(wVideos).fillMaxHeight().background(ext.amethyst))
-                                Box(modifier = Modifier.weight(wRaw).fillMaxHeight().background(ext.hdrRaw))
-                                Box(modifier = Modifier.weight(wScreens).fillMaxHeight().background(ext.localOffline))
+                                if (wPhotos > 0f) Box(modifier = Modifier.weight(wPhotos).fillMaxHeight().background(ext.sapphire))
+                                if (wVideos > 0f) Box(modifier = Modifier.weight(wVideos).fillMaxHeight().background(ext.amethyst))
+                                if (wRaw > 0f) Box(modifier = Modifier.weight(wRaw).fillMaxHeight().background(ext.hdrRaw))
+                                if (wScreens > 0f) Box(modifier = Modifier.weight(wScreens).fillMaxHeight().background(ext.localOffline))
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -796,6 +786,7 @@ fun SearchCleanupScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                if (geoNamesStatus.hasNetworkPermission) {
                                 OutlinedButton(
                                     onClick = onOptInDownloadGeoNames,
                                     enabled = !geoNamesStatus.isBusy,
@@ -826,6 +817,7 @@ fun SearchCleanupScreen(
                                         color = colors.onSurface,
                                         maxLines = 1,
                                     )
+                                }
                                 }
                                 OutlinedButton(
                                     onClick = onImportGeoNamesFile,
@@ -895,15 +887,15 @@ fun SearchCleanupScreen(
                         color = colors.onSurface,
                     )
                     Text(
-                        text = RoomMediaIndexRepository.formatCompactBytes(effectiveDupReclaim),
+                        text = "$effectiveDupCount candidates",
                         style = MonoMd,
                         color = ext.hdrRaw,
                     )
                 }
                 Text(
                     text = primaryCluster?.let { cluster ->
-                        "Detected via 64-bit dHash/pHash (${cluster.matchKind.badgeLabel}, Hamming Δ=${cluster.minHammingDistance}). Keep the highest-quality master and move duplicate copies to Recycle Bin."
-                    } ?: "Keep the sharpest RAW master from your burst and move near-identical copies to Recycle Bin.",
+                        "Detected via 64-bit dHash/pHash (${cluster.matchKind.badgeLabel}, Hamming Δ=${cluster.minHammingDistance}). Preview of the first candidate group. Cleanup checks every group and moves only byte-identical copies to Recycle Bin; visually similar photos are retained."
+                    } ?: "No candidate groups available. Run a scan first.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )
@@ -987,6 +979,7 @@ fun SearchCleanupScreen(
                 }
                 Button(
                     onClick = onConfirmCleanupDuplicates,
+                    enabled = primaryCluster != null,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
                     shape = CircleShape,
                     modifier = Modifier
@@ -995,7 +988,7 @@ fun SearchCleanupScreen(
                         .testTag("confirm_cleanup_button"),
                 ) {
                     Text(
-                        text = "Move Duplicates to Recycle Bin",
+                        text = "Check & move identical copies",
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.onPrimary,
                     )

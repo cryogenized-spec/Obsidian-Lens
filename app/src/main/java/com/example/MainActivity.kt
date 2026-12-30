@@ -16,11 +16,15 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -59,6 +63,10 @@ import com.obsidianlens.core.design.ObsidianTheme
 import com.obsidianlens.core.mediaindex.MediaAccessLevel
 import com.obsidianlens.core.mediaindex.MediaPermissions
 import com.obsidianlens.feature.editor.MinimalEditorScreen
+import com.obsidianlens.feature.editor.StickerEditorScreen
+import com.obsidianlens.feature.editor.CollageEditorScreen
+import com.obsidianlens.feature.editor.PrivacyBrushScreen
+import com.obsidianlens.feature.editor.DocumentStudioScreen
 import com.obsidianlens.feature.searchmap.SearchCleanupScreen
 import com.obsidianlens.feature.timeline.AlbumDetailScreen
 import com.obsidianlens.feature.timeline.AlbumsScreen
@@ -73,10 +81,18 @@ private object AppRoutes {
     const val VAULT = "vault"
     const val VIEWER = "viewer/{mediaId}"
     const val EDITOR = "editor/{mediaId}"
+    const val STICKER = "sticker/{mediaId}"
+    const val COLLAGE = "collage?mediaId={mediaId}"
+    const val PRIVACY = "privacy/{mediaId}"
+    const val DOCUMENT = "document?mediaId={mediaId}"
     const val ALBUM_DETAIL = "album_detail/{albumKey}"
 
     fun viewer(mediaId: String) = "viewer/${Uri.encode(mediaId)}"
     fun editor(mediaId: String) = "editor/${Uri.encode(mediaId)}"
+    fun sticker(mediaId: String) = "sticker/${Uri.encode(mediaId)}"
+    fun collage(mediaId: String = "") = "collage?mediaId=${Uri.encode(mediaId)}"
+    fun privacy(mediaId: String) = "privacy/${Uri.encode(mediaId)}"
+    fun document(mediaId: String = "") = "document?mediaId=${Uri.encode(mediaId)}"
     fun albumDetail(albumKey: String) = "album_detail/${Uri.encode(albumKey)}"
 }
 
@@ -171,9 +187,7 @@ private fun ObsidianLensNavShell(
                 Lifecycle.Event.ON_RESUME -> viewModel.refreshPermissionsAndSync()
                 Lifecycle.Event.ON_STOP -> {
                     // Automatically re-lock Vault and purge decrypted RAM caches whenever app backgrounds
-                    if (viewModel.uiState.value.vaultLockState.isUnlocked) {
-                        viewModel.lockVault()
-                    }
+                    viewModel.lockVault()
                 }
                 else -> Unit
             }
@@ -257,249 +271,353 @@ private fun ObsidianLensNavShell(
         uiState.selectedColorFilter,
     ) { viewModel.filteredSearchItems(uiState) }
 
-    val duplicatePreviewPair = remember(uiState.duplicateItems, visibleTimelineItems) {
-        val dups = uiState.duplicateItems
-        Pair(
-            dups.getOrNull(0) ?: visibleTimelineItems.getOrNull(0),
-            dups.getOrNull(1) ?: dups.getOrNull(0) ?: visibleTimelineItems.getOrNull(0),
-        )
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background),
     ) {
-        NavHost(
-            navController = navController,
-            startDestination = AppRoutes.PHOTOS,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            composable(AppRoutes.PHOTOS) {
-                PhotosTimelineScreen(
-                    gridColumns = uiState.gridColumns,
-                    isMemoriesExpanded = uiState.isMemoriesExpanded,
-                    permissionState = uiState.permissionState,
-                    syncStatus = uiState.syncStatus,
-                    indexedDeviceCount = uiState.indexedDeviceCount,
-                    memories = uiState.memories,
-                    pagedEntries = pagedTimelineEntries,
-                    dateIndex = uiState.timelineDateIndex,
-                    onToggleMemories = viewModel::toggleMemoriesExpanded,
-                    onCycleDensity = viewModel::cycleGridDensity,
-                    onSetGridColumns = viewModel::setGridColumns,
-                    onManageAccess = {
-                        wasPartialBeforeRequest =
-                            uiState.permissionState.accessLevel == MediaAccessLevel.PARTIAL
-                        mediaPermissionLauncher.launch(MediaPermissions.requiredRuntimePermissions())
-                    },
-                    onTriggerDeltaSync = viewModel::triggerManualDeltaSync,
-                    onMemoryClick = { memory ->
-                        if (memory.isCleanupTarget) {
-                            navigateToTab(ObsidianNavTab.SEARCH)
-                            viewModel.setDuplicateSheetVisible(true)
-                        } else {
-                            navController.navigate(AppRoutes.albumDetail(memory.targetAlbumKey))
-                        }
-                    },
-                    onMediaClick = { item ->
-                        navController.navigate(AppRoutes.viewer(item.id))
-                    },
-                )
-            }
-
-            composable(AppRoutes.ALBUMS) {
-                AlbumsScreen(
-                    favoritesCount = visibleTimelineItems.count { it.isFavorite },
-                    videosCount = visibleTimelineItems.count { it.isVideo },
-                    screenshotsCount = visibleTimelineItems.count { it.isScreenshot },
-                    trashCount = trashItems.size,
-                    pinnedAlbums = pinnedAlbums,
-                    useDynamicColor = uiState.useDynamicColor,
-                    edition = uiState.edition,
-                    onToggleDynamicColor = viewModel::toggleDynamicColor,
-                    onOpenAlbum = { key ->
-                        navController.navigate(AppRoutes.albumDetail(key))
-                    },
-                    onOpenVault = {
-                        navigateToTab(ObsidianNavTab.VAULT)
-                    },
-                )
-            }
-
-            composable(AppRoutes.SEARCH) {
-                SearchCleanupScreen(
-                    searchQuery = uiState.searchQuery,
-                    activeFilters = uiState.activeFilters,
-                    selectedColorFilter = uiState.selectedColorFilter,
-                    showDuplicateSheet = uiState.showDuplicateSheet,
-                    filteredItems = filteredSearchItems,
-                    allTimelineItems = visibleTimelineItems,
-                    duplicatePreviewPair = duplicatePreviewPair,
-                    duplicateClusters = uiState.duplicateClusters,
-                    intelligenceStatus = uiState.localIntelligenceStatus,
-                    geoNamesStatus = uiState.geoNamesStatus,
-                    selectedMapLayer = uiState.selectedMapLayer,
-                    isPhotoMapOpen = uiState.isPhotoMapOpen,
-                    storageStats = uiState.storageStats,
-                    ftsEngineLabel = uiState.ftsEngineLabel,
-                    onQueryChange = viewModel::updateSearchQuery,
-                    onToggleFilter = viewModel::toggleQuickFilter,
-                    onToggleColorFilter = viewModel::toggleColorFilter,
-                    onClearFilters = viewModel::clearSearchFilters,
-                    onMediaClick = { item ->
-                        viewModel.setPhotoMapOpen(false)
-                        navController.navigate(AppRoutes.viewer(item.id))
-                    },
-                    onOpenDuplicatesSheet = { viewModel.setDuplicateSheetVisible(true) },
-                    onDismissDuplicatesSheet = { viewModel.setDuplicateSheetVisible(false) },
-                    onConfirmCleanupDuplicates = viewModel::cleanupDuplicates,
-                    onRunIntelligenceScan = viewModel::triggerLocalIntelligenceScan,
-                    onOpenPhotoMap = { viewModel.setPhotoMapOpen(true) },
-                    onClosePhotoMap = { viewModel.setPhotoMapOpen(false) },
-                    onSelectMapLayer = viewModel::selectMapLayer,
-                    onOptInDownloadGeoNames = viewModel::optInDownloadGeoNames,
-                    onImportGeoNamesFile = {
-                        geoNamesImportLauncher.launch(arrayOf("application/zip", "text/plain", "text/tab-separated-values", "*/*"))
-                    },
-                    onClearGeoNamesDatabase = viewModel::clearGeoNamesDatabase,
-                )
-            }
-
-            composable(AppRoutes.VAULT) {
-                VaultScreen(
-                    lockState = uiState.vaultLockState,
-                    vaultItems = vaultItems,
-                    onDigitPress = viewModel::onVaultDigitPressed,
-                    onBackspace = viewModel::onVaultBackspace,
-                    onBiometricUnlock = {
-                        val activity = context.findFragmentActivity()
-                        if (activity != null) {
-                            VaultBiometricAuthenticator.authenticate(
-                                activity = activity,
-                                onSuccess = viewModel::unlockVaultBiometric,
-                                onUnavailable = { msg -> viewModel.onVaultAuthMessage(msg) },
-                                onError = { msg -> viewModel.onVaultAuthMessage(msg) },
-                            )
-                        } else {
-                            viewModel.onVaultAuthMessage("Use your 4-digit Vault PIN to unlock")
-                        }
-                    },
-                    onLockVault = viewModel::lockVault,
-                    onImportToVault = {
-                        vaultPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
-                        )
-                    },
-                    onMediaClick = { item ->
-                        navController.navigate(AppRoutes.viewer(item.id))
-                    },
-                    onRestoreFromVault = { item ->
-                        viewModel.removeFromVault(item.id)
-                    },
-                    stripExifOnShare = uiState.stripExifOnShare,
-                    onToggleStripExif = viewModel::toggleStripExifOnShare,
-                )
-            }
-
-            composable(
-                route = AppRoutes.ALBUM_DETAIL,
-                arguments = listOf(navArgument("albumKey") { type = NavType.StringType }),
-            ) { entry ->
-                val albumKey = Uri.decode(entry.arguments?.getString("albumKey").orEmpty())
-                val albumItems = viewModel.itemsForAlbum(uiState, albumKey)
-                AlbumDetailScreen(
-                    albumTitle = albumKey,
-                    items = albumItems,
-                    isRecycleBin = albumKey == "Recycle Bin",
-                    onBack = { navController.popBackStack() },
-                    onMediaClick = { item ->
-                        navController.navigate(AppRoutes.viewer(item.id))
-                    },
-                    onRestore = { item -> viewModel.restoreFromTrash(item.id) },
-                    onDeletePermanently = { item -> viewModel.deletePermanently(item.id) },
-                )
-            }
-
-            composable(
-                route = AppRoutes.VIEWER,
-                arguments = listOf(navArgument("mediaId") { type = NavType.StringType }),
-            ) { entry ->
-                val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
-                val item = viewModel.findItemById(mediaId)
-                val viewerCollection = remember(item?.isInVault, item?.isTrashed, uiState.items) {
-                    when {
-                        item?.isInVault == true -> vaultItems
-                        item?.isTrashed == true -> trashItems
-                        else -> visibleTimelineItems
-                    }
-                }
-                FullscreenViewerScreen(
-                    items = viewerCollection,
-                    initialMediaId = mediaId,
-                    stripExifOnShare = uiState.stripExifOnShare,
-                    expandedMapIds = uiState.activeMapExpandedIds,
-                    onBack = { navController.popBackStack() },
-                    onShare = { active ->
-                        viewModel.preparePrivacyShare(active) { shareResult ->
-                            val shareUri = shareResult.shareUri ?: return@preparePrivacyShare
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = shareResult.mimeType
-                                putExtra(Intent.EXTRA_STREAM, shareUri)
-                                putExtra(Intent.EXTRA_SUBJECT, active.title)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val showBottomNav = currentTab != null &&
+            !(currentTab == ObsidianNavTab.SEARCH && uiState.isPhotoMapOpen)
+        // Measure the navigation bar in the layout, not as an overlay on media.
+        Column(modifier = Modifier.fillMaxSize()) {
+            NavHost(
+                navController = navController,
+                startDestination = AppRoutes.PHOTOS,
+                modifier = Modifier.weight(1f),
+            ) {
+                composable(AppRoutes.PHOTOS) {
+                    PhotosTimelineScreen(
+                        gridColumns = uiState.gridColumns,
+                        isMemoriesExpanded = uiState.isMemoriesExpanded,
+                        permissionState = uiState.permissionState,
+                        syncStatus = uiState.syncStatus,
+                        indexedDeviceCount = uiState.indexedDeviceCount,
+                        memories = uiState.memories,
+                        pagedEntries = pagedTimelineEntries,
+                        dateIndex = uiState.timelineDateIndex,
+                        onToggleMemories = viewModel::toggleMemoriesExpanded,
+                        onCycleDensity = viewModel::cycleGridDensity,
+                        onSetGridColumns = viewModel::setGridColumns,
+                        onManageAccess = {
+                            wasPartialBeforeRequest =
+                                uiState.permissionState.accessLevel == MediaAccessLevel.PARTIAL
+                            mediaPermissionLauncher.launch(MediaPermissions.requiredRuntimePermissions())
+                        },
+                        onTriggerDeltaSync = viewModel::triggerManualDeltaSync,
+                        onCreateCollage = { navController.navigate(AppRoutes.collage()) },
+                        onCreateDocument = { navController.navigate(AppRoutes.document()) },
+                        onMemoryClick = { memory ->
+                            if (memory.isCleanupTarget) {
+                                navigateToTab(ObsidianNavTab.SEARCH)
+                                viewModel.setDuplicateSheetVisible(true)
+                            } else {
+                                navController.navigate(AppRoutes.albumDetail(memory.targetAlbumKey))
                             }
-                            context.startActivity(
-                                Intent.createChooser(shareIntent, "Share via Obsidian Lens"),
-                            )
-                        }
-                    },
-                    onEdit = { active ->
-                        navController.navigate(AppRoutes.editor(active.id))
-                    },
-                    onToggleFavorite = { active ->
-                        viewModel.toggleFavorite(active.id)
-                    },
-                    onTrash = { active ->
-                        viewModel.moveToTrash(active.id)
-                        navController.popBackStack()
-                    },
-                    onAddTag = viewModel::addTag,
-                    onRemoveTag = viewModel::removeTag,
-                    onToggleStripExif = viewModel::toggleStripExifOnShare,
-                    onToggleMapLayer = viewModel::toggleMapLayer,
-                    onMoveToVault = { active ->
-                        viewModel.moveToVault(active.id)
-                        navController.popBackStack()
-                    },
-                )
-            }
+                        },
+                        onMediaClick = { item ->
+                            navController.navigate(AppRoutes.viewer(item.id))
+                        },
+                    )
+                }
 
-            composable(
-                route = AppRoutes.EDITOR,
-                arguments = listOf(navArgument("mediaId") { type = NavType.StringType }),
-            ) { entry ->
-                val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
-                val item = viewModel.findItemById(mediaId) ?: visibleTimelineItems.firstOrNull()
-                if (item != null) {
-                    MinimalEditorScreen(
-                        item = item,
-                        onCancel = { navController.popBackStack() },
-                        onSaveCopy = { adjustments ->
-                            viewModel.saveEditedCopy(item.id, adjustments)
+                composable(AppRoutes.ALBUMS) {
+                    AlbumsScreen(
+                        favoritesCount = visibleTimelineItems.count { it.isFavorite },
+                        videosCount = visibleTimelineItems.count { it.isVideo },
+                        screenshotsCount = visibleTimelineItems.count { it.isScreenshot },
+                        trashCount = trashItems.size,
+                        pinnedAlbums = pinnedAlbums,
+                        useDynamicColor = uiState.useDynamicColor,
+                        edition = uiState.edition,
+                        onToggleDynamicColor = viewModel::toggleDynamicColor,
+                        onOpenAlbum = { key ->
+                            navController.navigate(AppRoutes.albumDetail(key))
+                        },
+                        onOpenVault = {
+                            navigateToTab(ObsidianNavTab.VAULT)
+                        },
+                    )
+                }
+
+                composable(AppRoutes.SEARCH) {
+                    SearchCleanupScreen(
+                        searchQuery = uiState.searchQuery,
+                        activeFilters = uiState.activeFilters,
+                        selectedColorFilter = uiState.selectedColorFilter,
+                        showDuplicateSheet = uiState.showDuplicateSheet,
+                        filteredItems = filteredSearchItems,
+                        allTimelineItems = visibleTimelineItems,
+                        duplicateClusters = uiState.duplicateClusters,
+                        intelligenceStatus = uiState.localIntelligenceStatus,
+                        geoNamesStatus = uiState.geoNamesStatus,
+                        selectedMapLayer = uiState.selectedMapLayer,
+                        isPhotoMapOpen = uiState.isPhotoMapOpen,
+                        storageStats = uiState.storageStats,
+                        ftsEngineLabel = uiState.ftsEngineLabel,
+                        onQueryChange = viewModel::updateSearchQuery,
+                        onToggleFilter = viewModel::toggleQuickFilter,
+                        onToggleColorFilter = viewModel::toggleColorFilter,
+                        onClearFilters = viewModel::clearSearchFilters,
+                        onMediaClick = { item ->
+                            viewModel.setPhotoMapOpen(false)
+                            navController.navigate(AppRoutes.viewer(item.id))
+                        },
+                        onOpenDuplicatesSheet = { viewModel.setDuplicateSheetVisible(true) },
+                        onDismissDuplicatesSheet = { viewModel.setDuplicateSheetVisible(false) },
+                        onConfirmCleanupDuplicates = viewModel::cleanupDuplicates,
+                        onRunIntelligenceScan = viewModel::triggerLocalIntelligenceScan,
+                        onOpenPhotoMap = { viewModel.setPhotoMapOpen(true) },
+                        onClosePhotoMap = { viewModel.setPhotoMapOpen(false) },
+                        onSelectMapLayer = viewModel::selectMapLayer,
+                        onOptInDownloadGeoNames = viewModel::optInDownloadGeoNames,
+                        onImportGeoNamesFile = {
+                            geoNamesImportLauncher.launch(arrayOf("application/zip", "text/plain", "text/tab-separated-values", "*/*"))
+                        },
+                        onClearGeoNamesDatabase = viewModel::clearGeoNamesDatabase,
+                    )
+                }
+
+                composable(AppRoutes.VAULT) {
+                    VaultScreen(
+                        lockState = uiState.vaultLockState,
+                        vaultItems = vaultItems,
+                        onDigitPress = viewModel::onVaultDigitPressed,
+                        onBackspace = viewModel::onVaultBackspace,
+                        onBiometricUnlock = {
+                            val activity = context.findFragmentActivity()
+                            if (activity != null) {
+                                VaultBiometricAuthenticator.authenticate(
+                                    activity = activity,
+                                    onSuccess = viewModel::unlockVaultBiometric,
+                                    onUnavailable = { msg -> viewModel.onVaultAuthMessage(msg) },
+                                    onError = { msg -> viewModel.onVaultAuthMessage(msg) },
+                                )
+                            } else {
+                                viewModel.onVaultAuthMessage("Use your 4-digit Vault PIN to unlock")
+                            }
+                        },
+                        onLockVault = viewModel::lockVault,
+                        onImportToVault = {
+                            vaultPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+                            )
+                        },
+                        onMediaClick = { item ->
+                            navController.navigate(AppRoutes.viewer(item.id))
+                        },
+                        onRestoreFromVault = { item ->
+                            viewModel.removeFromVault(item.id)
+                        },
+                        stripExifOnShare = uiState.stripExifOnShare,
+                        onToggleStripExif = viewModel::toggleStripExifOnShare,
+                    )
+                }
+
+                composable(
+                    route = AppRoutes.ALBUM_DETAIL,
+                    arguments = listOf(navArgument("albumKey") { type = NavType.StringType }),
+                ) { entry ->
+                    val albumKey = Uri.decode(entry.arguments?.getString("albumKey").orEmpty())
+                    val albumItems = viewModel.itemsForAlbum(uiState, albumKey)
+                    AlbumDetailScreen(
+                        albumTitle = albumKey,
+                        items = albumItems,
+                        isRecycleBin = albumKey == "Recycle Bin",
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            navController.navigate(AppRoutes.viewer(item.id))
+                        },
+                        onRestore = { item -> viewModel.restoreFromTrash(item.id) },
+                        onDeletePermanently = { item -> viewModel.deletePermanently(item.id) },
+                    )
+                }
+
+                composable(
+                    route = AppRoutes.VIEWER,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = viewModel.findItemById(mediaId)
+                    // Dispose the viewer/player instead of merely clearing Coil's memory cache.
+                    if (item == null || (item.isInVault && !uiState.vaultLockState.isUnlocked)) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                        LaunchedEffect(mediaId) { navController.popBackStack() }
+                        return@composable
+                    }
+                    val viewerCollection = remember(item.isInVault, item.isTrashed, uiState.items) {
+                        when {
+                            item?.isInVault == true -> vaultItems
+                            item?.isTrashed == true -> trashItems
+                            else -> visibleTimelineItems
+                        }
+                    }
+                    var vaultDeleteId by remember { mutableStateOf<String?>(null) }
+                    vaultDeleteId?.let { id ->
+                        AlertDialog(
+                            onDismissRequest = { vaultDeleteId = null },
+                            title = { Text("Delete Vault item?") },
+                            text = { Text("This permanently deletes the encrypted copy. There is no Recycle Bin for Vault items.") },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    vaultDeleteId = null
+                                    viewModel.deletePermanently(id)
+                                    navController.popBackStack()
+                                }) { Text("Delete") }
+                            },
+                            dismissButton = { TextButton(onClick = { vaultDeleteId = null }) { Text("Cancel") } },
+                        )
+                    }
+                    FullscreenViewerScreen(
+                        items = viewerCollection,
+                        initialMediaId = mediaId,
+                        stripExifOnShare = uiState.stripExifOnShare,
+                        onBack = { navController.popBackStack() },
+                        onShare = { active ->
+                            viewModel.preparePrivacyShare(active) { shareResult ->
+                                val shareUri = shareResult.shareUri ?: return@preparePrivacyShare
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = shareResult.mimeType
+                                    putExtra(Intent.EXTRA_STREAM, shareUri)
+                                    putExtra(Intent.EXTRA_SUBJECT, active.title)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(
+                                    Intent.createChooser(shareIntent, "Share via Obsidian Lens"),
+                                )
+                            }
+                        },
+                        onEdit = { active ->
+                            if (active.isInVault) viewModel.onVaultAuthMessage("Restore Vault media before editing")
+                            else navController.navigate(AppRoutes.editor(active.id))
+                        },
+                        onMakeSticker = { active ->
+                            if (!active.isInVault && !active.isTrashed && !active.isVideo &&
+                                active.contentUri?.startsWith("content://") == true
+                            ) navController.navigate(AppRoutes.sticker(active.id))
+                        },
+                        onMakeCollage = { active ->
+                            if (!active.isInVault && !active.isTrashed && !active.isVideo &&
+                                active.contentUri?.startsWith("content://") == true
+                            ) navController.navigate(AppRoutes.collage(active.id))
+                        },
+                        onPrivacyBrush = { active ->
+                            if (!active.isInVault && !active.isTrashed && !active.isVideo &&
+                                active.contentUri?.startsWith("content://") == true
+                            ) navController.navigate(AppRoutes.privacy(active.id))
+                        },
+                        onMakeDocument = { active ->
+                            if (!active.isInVault && !active.isTrashed && !active.isVideo &&
+                                active.contentUri?.startsWith("content://") == true
+                            ) navController.navigate(AppRoutes.document(active.id))
+                        },
+                        onToggleFavorite = { active ->
+                            viewModel.toggleFavorite(active.id)
+                        },
+                        onTrash = { active ->
+                            if (active.isInVault) vaultDeleteId = active.id
+                            else {
+                                viewModel.moveToTrash(active.id)
+                                navController.popBackStack()
+                            }
+                        },
+                        onAddTag = viewModel::addTag,
+                        onRemoveTag = viewModel::removeTag,
+                        onToggleStripExif = viewModel::toggleStripExifOnShare,
+                        onMoveToVault = { active ->
+                            viewModel.moveToVault(active.id)
                             navController.popBackStack()
                         },
                     )
                 }
-            }
-        }
 
-        if (currentTab != null && !(currentTab == ObsidianNavTab.SEARCH && uiState.isPhotoMapOpen)) {
-            FloatingBottomNavBar(
-                current = currentTab,
-                onNavigate = ::navigateToTab,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+                composable(
+                    route = AppRoutes.PRIVACY,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = uiState.items.find { it.id == mediaId }
+                    val uri = item?.takeIf { !it.isInVault && !it.isTrashed && !it.isVideo }
+                        ?.contentUri?.takeIf { it.startsWith("content://") }?.let { Uri.parse(it) }
+                    if (uri == null) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                        LaunchedEffect(mediaId) { navController.popBackStack() }
+                    } else PrivacyBrushScreen(uri,
+                        onBack = { navController.popBackStack() },
+                        onSaved = { viewModel.refreshPermissionsAndSync() })
+                }
+
+                composable(
+                    route = AppRoutes.DOCUMENT,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType; defaultValue = "" }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = uiState.items.find { it.id == mediaId }
+                    val uri = item?.takeIf { !it.isInVault && !it.isTrashed && !it.isVideo }
+                        ?.contentUri?.takeIf { it.startsWith("content://") }?.let { Uri.parse(it) }
+                    DocumentStudioScreen(initialUri = uri, onBack = { navController.popBackStack() })
+                }
+
+                composable(
+                    route = AppRoutes.COLLAGE,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType; defaultValue = "" }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = uiState.items.find { it.id == mediaId }
+                    val uri = item?.takeIf { !it.isInVault && !it.isTrashed && !it.isVideo }
+                        ?.contentUri?.takeIf { it.startsWith("content://") }?.let { Uri.parse(it) }
+                    CollageEditorScreen(
+                        initialUri = uri,
+                        onBack = { navController.popBackStack() },
+                        onSaved = { viewModel.refreshPermissionsAndSync() },
+                    )
+                }
+
+                composable(
+                    route = AppRoutes.STICKER,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = uiState.items.find { it.id == mediaId }
+                    val uri = item?.contentUri
+                    if (item == null || item.isInVault || item.isTrashed || item.isVideo ||
+                        uri == null || !uri.startsWith("content://")
+                    ) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                        LaunchedEffect(mediaId) { navController.popBackStack() }
+                    } else {
+                        StickerEditorScreen(
+                            sourceUri = Uri.parse(uri),
+                            onBack = { navController.popBackStack() },
+                            onSaved = { viewModel.refreshPermissionsAndSync() },
+                        )
+                    }
+                }
+
+                composable(
+                    route = AppRoutes.EDITOR,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType }),
+                ) { entry ->
+                    val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                    val item = viewModel.findItemById(mediaId)
+                    if (item != null && !item.isInVault) {
+                        MinimalEditorScreen(
+                            item = item,
+                            onCancel = { navController.popBackStack() },
+                            onSaveCopy = { adjustments ->
+                                viewModel.saveEditedCopy(item.id, adjustments)
+                                navController.popBackStack()
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (showBottomNav && currentTab != null) {
+                FloatingBottomNavBar(
+                    current = currentTab,
+                    onNavigate = ::navigateToTab,
+                )
+            }
         }
 
         SnackbarHost(
@@ -507,7 +625,7 @@ private fun ObsidianLensNavShell(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (currentTab != null) 88.dp else 16.dp, start = 16.dp, end = 16.dp),
+                .padding(bottom = if (showBottomNav) 88.dp else 16.dp, start = 16.dp, end = 16.dp),
         ) { data ->
             Snackbar(
                 snackbarData = data,

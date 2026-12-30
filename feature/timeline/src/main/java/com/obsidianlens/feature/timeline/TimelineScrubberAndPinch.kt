@@ -166,7 +166,7 @@ fun TimelineFastScrollScrubber(
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
 
-    val totalScrollableEntries = maxOf(totalPagedEntries, dateIndex.totalEntryCount)
+    val totalScrollableEntries = totalPagedEntries
 
     val listFraction by remember(gridState, totalScrollableEntries, headerPrefixCount) {
         derivedStateOf {
@@ -191,12 +191,17 @@ fun TimelineFastScrollScrubber(
         }
     }
 
+    // Do not obscure the permission or memories cards at the top of the timeline.
+    val hideAtHeader by remember(gridState, headerPrefixCount) {
+        derivedStateOf { gridState.firstVisibleItemIndex < headerPrefixCount }
+    }
+    if (totalScrollableEntries <= 1 || (hideAtHeader && !isDragging)) return
     val showFloatingPill = isDragging || gridState.isScrollInProgress
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxHeight()
-            .padding(top = 12.dp, bottom = 116.dp)
+            .padding(top = 12.dp, bottom = 12.dp)
             .testTag("timeline_fast_scrubber"),
     ) {
         val trackHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
@@ -250,7 +255,7 @@ fun TimelineFastScrollScrubber(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AnimatedVisibility(
-                visible = showFloatingPill || totalScrollableEntries > 0,
+                visible = showFloatingPill,
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {

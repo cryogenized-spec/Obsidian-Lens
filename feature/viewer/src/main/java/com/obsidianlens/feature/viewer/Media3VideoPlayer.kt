@@ -101,7 +101,7 @@ data class VideoPlayerUiState(
     val isMuted: Boolean = false,
     val speedIndex: Int = 0,
     val positionMs: Long = 0L,
-    val durationMs: Long = 42_000L,
+    val durationMs: Long = 0L,
     val isHardwareBacked: Boolean = false,
 )
 
@@ -164,7 +164,7 @@ fun Media3VideoSurface(
     val colors = MaterialTheme.colorScheme
 
     val hasRealUri = !item.contentUri.isNullOrBlank()
-    val fallbackDurationMs = (if (item.videoDurationSeconds > 0) item.videoDurationSeconds else 42) * 1000L
+    val fallbackDurationMs = item.videoDurationSeconds.coerceAtLeast(0) * 1000L
 
     var currentPositionMs by remember(item.id) { mutableLongStateOf(0L) }
     var currentDurationMs by remember(item.id) { mutableLongStateOf(fallbackDurationMs) }
@@ -278,7 +278,7 @@ fun Media3VideoSurface(
         onSeekRequestConsumed()
     }
 
-    // Smooth 60ms position polling (ExoPlayer or offline sample simulation)
+    // Position polling uses actual player state only.
     LaunchedEffect(exoPlayer, isCurrentPage, isPlaying, playbackSpeed, gestureMode) {
         while (true) {
             if (exoPlayer != null) {
@@ -288,11 +288,7 @@ fun Media3VideoSurface(
                     currentPositionMs = exoPlayer.currentPosition.coerceIn(0L, dur)
                     onProgressUpdate(currentPositionMs, dur)
                 }
-            } else if (isCurrentPage && isPlaying && gestureMode != VideoGestureMode.SEEK) {
-                val step = (60f * playbackSpeed).toLong().coerceAtLeast(15L)
-                val next = currentPositionMs + step
-                currentPositionMs = if (next >= currentDurationMs) 0L else next
-                onProgressUpdate(currentPositionMs, currentDurationMs)
+
             }
             delay(60L)
         }
@@ -456,18 +452,8 @@ fun Media3VideoSurface(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            // Bundled offline sample video frame preview
-            ObsidianAsyncPhoto(
-                contentUri = null,
-                remoteUrl = item.remoteUrl,
-                fallbackRes = item.fallbackRes,
-                preferLocalRes = item.preferLocalRes,
-                contentDescription = item.title,
-                contentScale = ContentScale.Fit,
-                tone = tone,
-                isThumbnail = false,
-                modifier = Modifier.fillMaxSize(),
-            )
+            Text("Video source unavailable", color = colors.onSurface)
+
         }
 
         // Gesture Seek HUD
@@ -590,7 +576,7 @@ fun VideoTransportBar(
     speedLabel: String,
     positionMs: Long,
     durationMs: Long,
-    decoderLabel: String = "MEDIA3 • HW CODEC",
+    decoderLabel: String = "Video playback",
     onTogglePlay: () -> Unit,
     onScrubToMs: (Long) -> Unit,
     onStepFrameBackward: () -> Unit,
@@ -601,7 +587,7 @@ fun VideoTransportBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val ext = ObsidianTheme.colors
-    val safeDuration = durationMs.coerceAtLeast(1000L)
+    val safeDuration = durationMs.coerceAtLeast(1L)
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -641,6 +627,7 @@ fun VideoTransportBar(
                     Slider(
                         value = positionMs.coerceIn(0L, safeDuration).toFloat(),
                         onValueChange = { onScrubToMs(it.toLong()) },
+                        enabled = durationMs > 0L,
                         valueRange = 0f..safeDuration.toFloat(),
                         colors = SliderDefaults.colors(
                             thumbColor = ext.electricBlue,
@@ -656,7 +643,7 @@ fun VideoTransportBar(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(formatMillis(positionMs), style = MonoSm, color = ext.electricBlue)
-                        Text(formatMillis(safeDuration), style = MonoSm, color = colors.onSurfaceVariant)
+                        Text(if (durationMs > 0L) formatMillis(durationMs) else "—", style = MonoSm, color = colors.onSurfaceVariant)
                     }
                 }
 
@@ -715,6 +702,7 @@ fun VideoTransportBar(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
                         onClick = onStepFrameBackward,
+                        enabled = durationMs > 0L,
                         shape = CircleShape,
                         color = colors.surfaceContainer,
                         border = BorderStroke(1.dp, ext.glassBorder),
@@ -729,16 +717,17 @@ fun VideoTransportBar(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SkipPrevious,
-                                contentDescription = "Previous frame",
+                                contentDescription = "Seek -33 milliseconds",
                                 tint = colors.onSurface,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Text(text = "-1F", style = MonoSm, color = colors.onSurface)
+                            Text(text = "-33 ms", style = MonoSm, color = colors.onSurface)
                         }
                     }
 
                     Surface(
                         onClick = onStepFrameForward,
+                        enabled = durationMs > 0L,
                         shape = CircleShape,
                         color = colors.surfaceContainer,
                         border = BorderStroke(1.dp, ext.glassBorder),
@@ -751,10 +740,10 @@ fun VideoTransportBar(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Text(text = "+1F", style = MonoSm, color = colors.onSurface)
+                            Text(text = "+33 ms", style = MonoSm, color = colors.onSurface)
                             Icon(
                                 imageVector = Icons.Rounded.SkipNext,
-                                contentDescription = "Next frame",
+                                contentDescription = "Seek 33 milliseconds",
                                 tint = colors.onSurface,
                                 modifier = Modifier.size(16.dp),
                             )

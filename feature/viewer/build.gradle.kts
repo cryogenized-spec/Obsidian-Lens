@@ -5,7 +5,7 @@ plugins {
 
 android {
   namespace = "com.obsidianlens.feature.viewer"
-  compileSdk { version = release(37) { minorApiLevel = 0 } }
+  compileSdk { version = release(36) { minorApiLevel = 0 } }
 
   defaultConfig {
     minSdk = 24
@@ -32,6 +32,7 @@ dependencies {
   implementation(project(":core:media-index"))
   implementation(project(":core:decoders"))
   implementation(project(":core:crypto-vault"))
+  implementation(libs.androidx.activity.compose)
   implementation(libs.telephoto.zoomable.image.coil3)
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.ui)

@@ -47,7 +47,7 @@ fun UltraHdrWindowEffect(
 /**
  * Pure policy function for Ultra HDR gain-map vs SDR fallback window color mode:
  * enables [ActivityInfo.COLOR_MODE_HDR] only when API >= 34 (Android 14+ Ultra HDR gain map)
- * or HDR-capable wide-gamut API >= 26 AND both user toggle & media HDR flag are true;
+ * and both user toggle & media HDR flag are true;
  * otherwise cleanly returns [ActivityInfo.COLOR_MODE_DEFAULT] SDR fallback.
  */
 fun resolveTargetWindowColorMode(
@@ -63,11 +63,19 @@ fun resolveTargetWindowColorMode(
     }
 }
 
+/** Only known HDR photos on a capable display get the manual display-mode control. */
+fun canShowUltraHdrControl(
+    contentHasHdr: Boolean,
+    isVideo: Boolean,
+    displaySupportsGainMap: Boolean,
+): Boolean = contentHasHdr && !isVideo && displaySupportsGainMap
+
 @Composable
 fun rememberUltraHdrCapability(): UltraHdrDisplayCapability {
     val view = LocalView.current
     val display: Display? = view.display
-    val supportsGainMap = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val supportsGainMap = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        display?.isHdr == true
     val ratio = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && display != null) {
         if (display.isHdrSdrRatioAvailable) display.hdrSdrRatio else 1f
     } else {

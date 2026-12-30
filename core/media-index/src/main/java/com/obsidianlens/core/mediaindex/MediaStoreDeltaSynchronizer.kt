@@ -59,6 +59,7 @@ class MediaStoreDeltaSynchronizer(
         forceFullReconcile: Boolean = false,
     ): SyncStatus = syncMutex.withLock {
         withContext(Dispatchers.IO) {
+            dao.repairEncryptedVaultFlags()
             if (!permissionState.canReadMedia) {
                 val cachedCount = dao.countAll()
                 val idleStatus = _status.value.copy(
@@ -430,6 +431,9 @@ class MediaStoreDeltaSynchronizer(
                 val prior = existingById[fresh.id]
                 if (prior == null) {
                     fresh
+                } else if (prior.isInVault || prior.uri.startsWith("obsidian-vault://", ignoreCase = true)) {
+                    // MediaStore IDs may be reused or collide across volumes. Never overwrite a Vault row.
+                    prior.copy(isInVault = true, isTrashed = false)
                 } else {
                     fresh.copy(
                         uri = if (prior.isInVault) prior.uri else fresh.uri,
@@ -475,12 +479,9 @@ class MediaStoreDeltaSynchronizer(
             null,
         )?.use { c ->
             val colId = c.getColumnIndex(MediaStore.MediaColumns._ID)
-            if (colId >= 0) {
-                while (c.moveToNext()) {
-                    visibleIds.add(c.getLong(colId))
-                }
-            }
-        }
+            if (colId < 0) return
+            while (c.moveToNext()) visibleIds.add(c.getLong(colId))
+        } ?: return
 
         val staleIds = localIds.filter { it !in visibleIds }
         if (staleIds.isNotEmpty()) {

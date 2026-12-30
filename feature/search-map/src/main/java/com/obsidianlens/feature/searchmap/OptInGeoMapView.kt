@@ -263,7 +263,7 @@ fun OptInGeoMapScreen(
         } else {
             InteractiveGeoMapCanvas(
                 geotaggedItems = geotaggedItems,
-                layer = selectedLayer,
+                layer = if (selectedLayer.requiresExternalTiles && !hasInternet) MapLayerChoice.OFFLINE_VECTOR_GRID else selectedLayer,
                 hasInternetPermission = hasInternet,
                 onSwitchLayer = { showLayerPicker = true },
                 onRevokeToOffline = { onSelectLayer(MapLayerChoice.OFFLINE_VECTOR_GRID) },
@@ -347,7 +347,7 @@ private fun MapLayerPrivacyPrompt(
                         color = colors.onSurface,
                     )
                     Text(
-                        text = "Obsidian Lens never makes silent Google Maps pings or fetches map tiles in the background. Pick an offline grid or explicitly opt into OpenStreetMap tiles below.",
+                        text = "Obsidian Lens never makes silent Google Maps pings or fetches map tiles in the background. Pick an offline grid or, when available, explicitly opt into external map tiles.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -357,7 +357,7 @@ private fun MapLayerPrivacyPrompt(
 
         MapLayerOptionCard(
             choice = MapLayerChoice.OFFLINE_VECTOR_GRID,
-            subtitle = "Zero network requests. Renders Mercator graticule, continent silhouettes, and photo clusters purely on-device.",
+            subtitle = "Approximate world outlines and real geotag clusters. No roads, terrain or online tiles.",
             badge = "RECOMMENDED • 0 NETWORK",
             badgeTint = ext.localOffline,
             selected = currentLayer == MapLayerChoice.OFFLINE_VECTOR_GRID,
@@ -366,6 +366,7 @@ private fun MapLayerPrivacyPrompt(
             onClick = { onSelectLayer(MapLayerChoice.OFFLINE_VECTOR_GRID) },
         )
 
+        if (hasInternetPermission) {
         MapLayerOptionCard(
             choice = MapLayerChoice.OSM_STANDARD,
             subtitle = if (hasInternetPermission) {
@@ -395,6 +396,7 @@ private fun MapLayerPrivacyPrompt(
             testTag = "map_layer_osm_topo",
             onClick = { onSelectLayer(MapLayerChoice.OSM_TOPO) },
         )
+        }
     }
 }
 

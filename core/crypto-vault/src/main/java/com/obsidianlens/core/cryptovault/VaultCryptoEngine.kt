@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 data class VaultCipherSpec(
     val algorithm: String = "AES-256-GCM",
@@ -138,6 +139,7 @@ class VaultSessionManager(
     val state: StateFlow<VaultLockState> = _state.asStateFlow()
 
     private var pendingNewPin: String? = null
+    private var authJob: Job? = null
 
     init {
         scope.launch {
@@ -170,7 +172,7 @@ class VaultSessionManager(
 
     fun appendDigit(digit: String) {
         val current = _state.value
-        if (current.isUnlocked || current.enteredPin.length >= 4) return
+        if (current.isUnlocked || current.enteredPin.length >= 4 || authJob?.isActive == true) return
 
         val now = nowMsProvider()
         if (current.pinMode == VaultPinMode.VERIFY && now < current.lockoutUntilEpochMs) {
@@ -207,7 +209,7 @@ class VaultSessionManager(
                 val first = pendingNewPin
                 if (first != null && first == nextPin) {
                     pendingNewPin = null
-                    scope.launch {
+                    authJob = scope.launch {
                         encryptedDataStore?.configureVaultPin(nextPin)
                         vaultMediaStore?.refreshUnlockedManifest(
                             isUnlocked = true,
@@ -245,7 +247,7 @@ class VaultSessionManager(
                 }
             }
             VaultPinMode.VERIFY -> {
-                scope.launch {
+                authJob = scope.launch {
                     val valid = encryptedDataStore?.verifyVaultPin(nextPin) ?: false
                     if (valid) {
                         vaultMediaStore?.refreshUnlockedManifest(
@@ -312,7 +314,8 @@ class VaultSessionManager(
     }
 
     fun unlockWithBiometric() {
-        scope.launch {
+        authJob?.cancel()
+        authJob = scope.launch {
             val hw = runCatching { keyProvider.inspectHardwareStatus() }
                 .getOrElse { _state.value.hardwareStatus }
             val bioGated = hw.isUserAuthGated
@@ -356,12 +359,14 @@ class VaultSessionManager(
     }
 
     fun lock() {
+        authJob?.cancel()
         pendingNewPin = null
         vaultMediaStore?.lockAndClearInMemoryState()
         _state.update { current ->
             current.copy(
                 isUnlocked = false,
                 unlockMethod = VaultUnlockMethod.NONE,
+                pinMode = if (current.pinMode == VaultPinMode.CONFIRM_NEW) VaultPinMode.CREATE_NEW else current.pinMode,
                 enteredPin = "",
                 hasPinError = false,
                 statusMessage = if (current.pinMode == VaultPinMode.VERIFY) {

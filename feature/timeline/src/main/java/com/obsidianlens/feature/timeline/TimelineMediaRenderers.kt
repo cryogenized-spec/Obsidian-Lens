@@ -44,6 +44,7 @@ internal fun TimelineMediaPhoto(
 internal fun TimelineFormatBadge(
     badge: MediaFormatBadge,
     modifier: Modifier = Modifier,
+    durationSeconds: Int = 0,
 ) {
     val ext = ObsidianTheme.colors
     val color: Color = when (badge) {
@@ -52,5 +53,11 @@ internal fun TimelineFormatBadge(
         MediaFormatBadge.JXL -> ext.amethyst
         else -> OnSurface
     }
-    ObsidianBadgeOverlay(label = badge.label, textColor = color, modifier = modifier)
+    val label = if (durationSeconds > 0 && badge in setOf(MediaFormatBadge.VIDEO_4K, MediaFormatBadge.VIDEO_HD)) {
+        val duration = if (durationSeconds >= 3600) {
+            String.format(java.util.Locale.US, "%d:%02d:%02d", durationSeconds / 3600, (durationSeconds / 60) % 60, durationSeconds % 60)
+        } else String.format(java.util.Locale.US, "%d:%02d", durationSeconds / 60, durationSeconds % 60)
+        if (badge == MediaFormatBadge.VIDEO_4K) "4K $duration" else duration
+    } else badge.label
+    ObsidianBadgeOverlay(label = label, textColor = color, modifier = modifier)
 }

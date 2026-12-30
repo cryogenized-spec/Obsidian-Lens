@@ -8,8 +8,8 @@ enum class MediaFormatBadge(val label: String) {
     HDR("HDR"),
     MOTION("MOTION"),
     JXL("JXL"),
-    VIDEO_4K("4K 0:42"),
-    VIDEO_HD("HD 1:18"),
+    VIDEO_4K("4K"),
+    VIDEO_HD("VIDEO"),
     SCREENSHOT("PNG"),
 }
 
@@ -125,16 +125,16 @@ data class MediaItem(
 }
 
 data class StorageBreakdownStats(
-    val photosBytes: Long = 8_804_682_956L,
-    val videosBytes: Long = 5_476_083_302L,
-    val rawBytes: Long = 3_435_973_836L,
-    val screenshotsBytes: Long = 2_040_109_465L,
-    val duplicateCount: Int = 12,
-    val duplicateReclaimableBytes: Long = 438_304_768L,
+    val photosBytes: Long = 0L,
+    val videosBytes: Long = 0L,
+    val rawBytes: Long = 0L,
+    val screenshotsBytes: Long = 0L,
+    val duplicateCount: Int = 0,
+    val duplicateReclaimableBytes: Long = 0L,
     val isLiveFromDevice: Boolean = false,
 ) {
     val totalBytes: Long
-        get() = (photosBytes + videosBytes + rawBytes + screenshotsBytes).coerceAtLeast(1L)
+        get() = photosBytes + videosBytes + rawBytes + screenshotsBytes
 }
 
 data class AlbumSummary(

@@ -110,14 +110,14 @@ object MediaEntityMapper {
             nameLower.endsWith(".dng") || nameLower.endsWith(".cr2") ||
             nameLower.endsWith(".nef") || nameLower.endsWith(".arw")
         val isJxl = mimeLower.contains("jxl") || nameLower.endsWith(".jxl")
-        val isAnimated = mimeLower.contains("gif") || mimeLower.contains("webp") ||
+        val isAnimated = mimeLower.contains("gif") ||
             nameLower.startsWith("mvimg_")
         val isScreenshot = pathLower.contains("screenshot") || nameLower.contains("screenshot")
         val isHdr = exif.optBoolean("hdr", false)
 
         val durationSeconds = (entity.duration / 1000L).toInt().coerceAtLeast(0)
         val badge = when {
-            isVideo && (entity.width >= 3840 || entity.height >= 2160) -> MediaFormatBadge.VIDEO_4K
+            isVideo && maxOf(entity.width, entity.height) >= 3840 && minOf(entity.width, entity.height) >= 2160 -> MediaFormatBadge.VIDEO_4K
             isVideo -> MediaFormatBadge.VIDEO_HD
             isRaw -> MediaFormatBadge.RAW
             isJxl -> MediaFormatBadge.JXL
@@ -127,9 +127,10 @@ object MediaEntityMapper {
             else -> MediaFormatBadge.NONE
         }
 
+        val isVault = entity.isInVault || entity.uri.startsWith("obsidian-vault://", ignoreCase = true)
         val (sectionKey, sectionSubtitle) = when {
-            entity.isInVault -> "Encrypted Vault" to "AES-256-GCM"
-            entity.isTrashed -> "Recycle Bin" to "30 DAYS LEFT"
+            isVault -> "Encrypted Vault" to "AES-256-GCM"
+            entity.isTrashed -> "Recycle Bin" to "DELETED MEDIA"
             else -> computeDateSection(entity.dateTaken, nowMillis, entity.dateModified)
         }
 
@@ -190,7 +191,7 @@ object MediaEntityMapper {
             }
 
         val resolvedCity = OfflineGeoNamesIndex.resolveCity(entity.latLon)
-            ?: exif.optString("loc", entity.volumeName).ifBlank { entity.volumeName }
+            ?: if (parseRawLatLon(entity.latLon) != null) "GPS location" else "Not tagged"
 
         val parsedLatLon = parseRawLatLon(entity.latLon)
         val dHash = exif.optString("dhash", "").toLongOrNull()
@@ -210,7 +211,7 @@ object MediaEntityMapper {
             fileSizeLabel = fileSizeLabel,
             sizeBytesMb = sizeMb,
             dimensions = dimensions,
-            cameraDevice = exif.optString("cam", "Local Device").ifBlank { "Local Device" },
+            cameraDevice = exif.optString("cam", "").takeUnless { it.isBlank() || it == "Local Device" } ?: "Unknown",
             aperture = exif.optString("f", "—").ifBlank { "—" },
             shutterSpeed = exif.optString("ss", "—").ifBlank { "—" },
             iso = exif.optString("iso", "—").ifBlank { "—" },
@@ -225,8 +226,8 @@ object MediaEntityMapper {
             isAnimated = isAnimated,
             isScreenshot = isScreenshot,
             isFavorite = entity.isFavorite,
-            isTrashed = entity.isTrashed,
-            isInVault = entity.isInVault,
+            isTrashed = entity.isTrashed && !isVault,
+            isInVault = isVault,
             tags = parseTags(entity.tags),
             dominantColor = colorTag,
             contentUri = entity.uri,

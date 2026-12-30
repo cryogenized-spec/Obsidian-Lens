@@ -32,7 +32,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.HdrOn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,16 +74,18 @@ fun FullscreenViewerScreen(
     items: List<MediaItem>,
     initialMediaId: String,
     stripExifOnShare: Boolean,
-    expandedMapIds: Set<String>,
     onBack: () -> Unit,
     onShare: (MediaItem) -> Unit,
     onEdit: (MediaItem) -> Unit,
+    onMakeSticker: (MediaItem) -> Unit,
+    onMakeCollage: (MediaItem) -> Unit,
+    onPrivacyBrush: (MediaItem) -> Unit,
+    onMakeDocument: (MediaItem) -> Unit,
     onToggleFavorite: (MediaItem) -> Unit,
     onTrash: (MediaItem) -> Unit,
     onAddTag: (String, String) -> Unit,
     onRemoveTag: (String, String) -> Unit,
     onToggleStripExif: () -> Unit,
-    onToggleMapLayer: (String) -> Unit,
     onMoveToVault: (MediaItem) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -103,23 +106,30 @@ fun FullscreenViewerScreen(
 
     var chromeVisible by remember { mutableStateOf(true) }
     var isHdrEnabled by remember(activeItem.id) { mutableStateOf(true) }
-    var isVideoMode by remember(activeItem.id) { mutableStateOf(activeItem.isVideo) }
     var isPlaying by remember(activeItem.id) { mutableStateOf(true) }
     var isMuted by remember { mutableStateOf(false) }
     val speedOptions = remember { listOf("1.0x" to 1.0f, "1.5x" to 1.5f, "2.0x" to 2.0f, "0.5x" to 0.5f) }
     var speedIdx by remember { mutableIntStateOf(0) }
-    val defaultDurationMs = (if (activeItem.videoDurationSeconds > 0) activeItem.videoDurationSeconds else 42) * 1000L
+    val defaultDurationMs = activeItem.videoDurationSeconds.coerceAtLeast(0) * 1000L
     var positionMs by remember(activeItem.id) { mutableLongStateOf(0L) }
     var durationMs by remember(activeItem.id) { mutableLongStateOf(defaultDurationMs) }
     var seekRequestMs by remember(activeItem.id) { mutableStateOf<Long?>(null) }
     var showExifSheet by remember { mutableStateOf(false) }
+    var showEditMenu by remember(activeItem.id) { mutableStateOf(false) }
+    val canMakeSticker = !activeItem.isVideo && !activeItem.isInVault && !activeItem.isTrashed &&
+        activeItem.contentUri?.startsWith("content://") == true
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
 
-    // Android 14+ Ultra HDR gain-map window color mode toggle vs. SDR fallback
+    // A capable device alone does not make an ordinary photo HDR.
     val hdrCapability = rememberUltraHdrCapability()
+    val canToggleHdr = canShowUltraHdrControl(
+        contentHasHdr = activeItem.isHdr,
+        isVideo = activeItem.isVideo,
+        displaySupportsGainMap = hdrCapability.supportsGainMap,
+    )
     UltraHdrWindowEffect(
-        hdrEnabled = isHdrEnabled,
-        contentHasHdr = activeItem.isHdr || hdrCapability.supportsGainMap,
+        hdrEnabled = isHdrEnabled && canToggleHdr,
+        contentHasHdr = canToggleHdr,
     )
 
     // Swipe-to-dismiss vertical drag state (active when unzoomed on photo pages)
@@ -147,31 +157,18 @@ fun FullscreenViewerScreen(
         ) { page ->
             val pageItem = items[page]
             val isCurrentPage = page == pagerState.currentPage
-            val renderAsVideo = if (isCurrentPage) isVideoMode else pageItem.isVideo
-
-            val tone = remember(pageItem.editAdjustments, isHdrEnabled, isCurrentPage) {
+            val tone = remember(pageItem.editAdjustments) {
                 val adj = pageItem.editAdjustments
-                if (isCurrentPage && !isHdrEnabled) {
-                    // Explicit SDR tonemap preview alongside COLOR_MODE_DEFAULT
-                    PhotoToneSpec(
-                        rotationDegrees = adj.rotationDegrees,
-                        exposure = adj.exposure,
-                        contrast = adj.contrast * 0.92f,
-                        saturation = adj.saturation * 0.84f,
-                        warmth = adj.warmth,
-                    )
-                } else {
-                    PhotoToneSpec(
-                        rotationDegrees = adj.rotationDegrees,
-                        exposure = adj.exposure,
-                        contrast = adj.contrast,
-                        saturation = adj.saturation,
-                        warmth = adj.warmth,
-                    )
-                }
+                PhotoToneSpec(
+                    rotationDegrees = adj.rotationDegrees,
+                    exposure = adj.exposure,
+                    contrast = adj.contrast,
+                    saturation = adj.saturation,
+                    warmth = adj.warmth,
+                )
             }
 
-            if (renderAsVideo) {
+            if (pageItem.isVideo) {
                 Media3VideoSurface(
                     item = pageItem,
                     tone = tone,
@@ -293,31 +290,7 @@ fun FullscreenViewerScreen(
                             }
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Surface(
-                                onClick = { isVideoMode = !isVideoMode },
-                                shape = CircleShape,
-                                color = if (isVideoMode) ext.sapphire.copy(alpha = 0.22f) else colors.surfaceContainer,
-                                border = BorderStroke(1.dp, ext.glassBorder),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("viewer_video_mode_toggle"),
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "VIDEO",
-                                        style = MonoSm,
-                                        color = if (isVideoMode) ext.electricBlue else colors.onSurfaceVariant,
-                                    )
-                                }
-                            }
-
+                        if (canToggleHdr) {
                             Surface(
                                 onClick = { isHdrEnabled = !isHdrEnabled },
                                 shape = CircleShape,
@@ -330,17 +303,10 @@ fun FullscreenViewerScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("viewer_hdr_toggle"),
                             ) {
-                                Row(
+                                Box(
                                     modifier = Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.HdrOn,
-                                        contentDescription = null,
-                                        tint = if (isHdrEnabled) ext.hdrRaw else colors.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
                                     Text(
                                         text = if (isHdrEnabled) "HDR" else "SDR",
                                         style = MonoSm,
@@ -369,18 +335,8 @@ fun FullscreenViewerScreen(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AnimatedVisibility(visible = isVideoMode) {
-                    val activeAudioEngine = remember(activeItem.fileName, activeItem.mimeType) {
-                        Media3LgplAudioPolicy.resolveVideoAudioEngine(
-                            fileName = activeItem.fileName,
-                            mimeType = activeItem.mimeType,
-                        )
-                    }
-                    val transportDecoderLabel = if (activeItem.isInVault) {
-                        "VAULT • 64KB AEAD STREAM"
-                    } else {
-                        activeAudioEngine.badgeLabel
-                    }
+                AnimatedVisibility(visible = activeItem.isVideo) {
+                    val transportDecoderLabel = if (activeItem.isInVault) "Vault stream" else "Video playback"
                     VideoTransportBar(
                         isPlaying = isPlaying,
                         isMuted = isMuted,
@@ -418,7 +374,7 @@ fun FullscreenViewerScreen(
                     ) {
                         ViewerActionItem(
                             icon = Icons.Outlined.Share,
-                            label = if (stripExifOnShare) "EXIF" else "Share",
+                            label = "Share",
                             labelColor = if (stripExifOnShare) ext.localOffline else colors.onSurfaceVariant,
                             iconTint = colors.onSurface,
                             onClick = { onShare(activeItem) },
@@ -426,16 +382,42 @@ fun FullscreenViewerScreen(
                                 .weight(1f)
                                 .testTag("viewer_share_button"),
                         )
-                        ViewerActionItem(
-                            icon = Icons.Outlined.Tune,
-                            label = "Edit",
-                            labelColor = colors.onSurfaceVariant,
-                            iconTint = colors.onSurface,
-                            onClick = { onEdit(activeItem) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("viewer_edit_button"),
-                        )
+                        if (canMakeSticker) Box(Modifier.weight(1f)) {
+                            ViewerActionItem(
+                                icon = Icons.Outlined.Tune,
+                                label = "Edit",
+                                labelColor = colors.onSurfaceVariant,
+                                iconTint = colors.onSurface,
+                                onClick = { if (canMakeSticker) showEditMenu = true else onEdit(activeItem) },
+                                modifier = Modifier.fillMaxWidth().testTag("viewer_edit_button"),
+                            )
+                            DropdownMenu(expanded = showEditMenu, onDismissRequest = { showEditMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Edit photo") },
+                                    onClick = { showEditMenu = false; onEdit(activeItem) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Make sticker") },
+                                    onClick = { showEditMenu = false; onMakeSticker(activeItem) },
+                                    modifier = Modifier.testTag("viewer_make_sticker"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Make collage") },
+                                    onClick = { showEditMenu = false; onMakeCollage(activeItem) },
+                                    modifier = Modifier.testTag("viewer_make_collage"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Privacy brush") },
+                                    onClick = { showEditMenu = false; onPrivacyBrush(activeItem) },
+                                    modifier = Modifier.testTag("viewer_privacy_brush"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Document studio") },
+                                    onClick = { showEditMenu = false; onMakeDocument(activeItem) },
+                                    modifier = Modifier.testTag("viewer_document_studio"),
+                                )
+                            }
+                        }
                         ViewerActionItem(
                             icon = if (activeItem.isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
                             label = "Fav",
@@ -456,9 +438,9 @@ fun FullscreenViewerScreen(
                                 .weight(1f)
                                 .testTag("viewer_exif_button"),
                         )
-                        ViewerActionItem(
+                        if (!activeItem.isTrashed) ViewerActionItem(
                             icon = Icons.Outlined.Delete,
-                            label = "Trash",
+                            label = if (activeItem.isInVault) "Delete" else "Trash",
                             labelColor = ext.trashWarning,
                             iconTint = ext.trashWarning,
                             onClick = { onTrash(activeItem) },
@@ -475,12 +457,10 @@ fun FullscreenViewerScreen(
             MetadataExifOverlay(
                 item = activeItem,
                 stripExifOnShare = stripExifOnShare,
-                isMapExpanded = activeItem.id in expandedMapIds,
                 onDismiss = { showExifSheet = false },
                 onAddTag = { tag -> onAddTag(activeItem.id, tag) },
                 onRemoveTag = { tag -> onRemoveTag(activeItem.id, tag) },
                 onToggleStripExif = onToggleStripExif,
-                onToggleMapLayer = { onToggleMapLayer(activeItem.id) },
                 onMoveToVault = {
                     showExifSheet = false
                     onMoveToVault(activeItem)

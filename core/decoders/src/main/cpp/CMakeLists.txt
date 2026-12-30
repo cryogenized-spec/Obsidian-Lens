@@ -21,6 +21,11 @@ option(OBSIDIAN_WITH_LIBJXL "Link BSD-3-Clause/Apache-2.0 libjxl" OFF)
 option(OBSIDIAN_WITH_LIBRAW "Link LGPL-2.1/CDDL-1.0 LibRaw for zoom/export" OFF)
 option(OBSIDIAN_WITH_LGPL_FFMPEG "Mark LGPL-only Media3 FFmpeg audio companion enabled" OFF)
 
+# This checkout contains JNI stubs, not linked codec implementations.
+if(OBSIDIAN_WITH_LIBAVIF OR OBSIDIAN_WITH_LIBJXL OR OBSIDIAN_WITH_LIBRAW OR OBSIDIAN_WITH_LGPL_FFMPEG)
+    message(FATAL_ERROR "Optional native backends are not implemented in this checkout")
+endif()
+
 add_library(obsidian_decoders SHARED
     obsidian_decoders_jni.cpp
 )

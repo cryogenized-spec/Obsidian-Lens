@@ -3,6 +3,8 @@ package com.obsidianlens.core.cryptovault
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -18,7 +20,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
-import java.util.Locale
 
 data class SanitizedShareResult(
     val shareUri: Uri?,
@@ -123,6 +124,7 @@ object PrivacyShareSanitizer {
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null
         var muxerStarted = false
+        var complete = false
         return try {
             extractor.setDataSource(context, sourceUri, null)
 
@@ -142,7 +144,7 @@ object PrivacyShareSanitizer {
                 val format = extractor.getTrackFormat(i)
                 val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
                 if (mime.startsWith("video/") || mime.startsWith("audio/")) {
-                    val dstIndex = runCatching { muxer.addTrack(format) }.getOrNull() ?: continue
+                    val dstIndex = muxer.addTrack(format)
                     trackMap[i] = dstIndex
                     extractor.selectTrack(i)
                     if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
@@ -162,8 +164,10 @@ object PrivacyShareSanitizer {
             val buffer = ByteBuffer.allocate(maxBufferSize)
             val bufferInfo = MediaCodec.BufferInfo()
             while (true) {
+                buffer.clear()
                 val sampleSize = extractor.readSampleData(buffer, 0)
                 if (sampleSize < 0) break
+                check(sampleSize <= buffer.capacity()) { "Video sample exceeds supported buffer size" }
                 val srcTrack = extractor.sampleTrackIndex
                 val dstTrack = trackMap[srcTrack]
                 if (dstTrack != null) {
@@ -176,18 +180,21 @@ object PrivacyShareSanitizer {
                 extractor.advance()
             }
 
-            outputFile.exists() && outputFile.length() > 0L
-        } catch (_: Throwable) {
-            runCatching { outputFile.delete() }
+            muxer.stop()
+            muxerStarted = false
+            muxer.release()
+            muxer = null
+            complete = outputFile.exists() && outputFile.length() > 0L
+            complete
+        } catch (_: Exception) {
             false
         } finally {
             runCatching { extractor.release() }
-            if (muxer != null) {
-                if (muxerStarted) {
-                    runCatching { muxer.stop() }
-                }
-                runCatching { muxer.release() }
+            muxer?.let { remaining ->
+                if (muxerStarted) runCatching { remaining.stop() }
+                runCatching { remaining.release() }
             }
+            if (!complete) outputFile.delete()
         }
     }
 
@@ -260,6 +267,15 @@ object PrivacyShareSanitizer {
                 )
             }
 
+            if (!stripExif && stagedVaultFile != null) {
+                val providerUri = FileProvider.getUriForFile(context, authority, stagedVaultFile)
+                stagedVaultFile = null
+                return@withContext SanitizedShareResult(
+                    providerUri, mimeType.ifBlank { "application/octet-stream" }, false, 0,
+                    "Sharing original media with metadata preserved",
+                )
+            }
+
             // Video share path: strip container GPS/metadata via MediaExtractor + MediaMuxer remux
             if (isVideo) {
                 if (effectiveUri == null) {
@@ -271,20 +287,6 @@ object PrivacyShareSanitizer {
                         summaryMessage = "No local video file available to share",
                     )
                 }
-                if (!stripExif && stagedVaultFile != null) {
-                    val providerUri = runCatching {
-                        FileProvider.getUriForFile(context, authority, stagedVaultFile)
-                    }.getOrNull()
-                    stagedVaultFile = null // keep file alive for recipient
-                    return@withContext SanitizedShareResult(
-                        shareUri = providerUri,
-                        mimeType = mimeType.ifBlank { "video/mp4" },
-                        strippedMetadata = false,
-                        strippedTagCount = 0,
-                        summaryMessage = "Sharing video with metadata preserved",
-                    )
-                }
-
                 val outVideo = File(shareDir, "${safeBase}_clean_${System.currentTimeMillis()}.mp4")
                 val remuxed = stripVideoMetadataByRemux(context, effectiveUri, outVideo)
                 if (remuxed) {
@@ -312,70 +314,37 @@ object PrivacyShareSanitizer {
                 )
             }
 
-            val outFile = File(shareDir, "${safeBase}_clean_${System.currentTimeMillis()}.jpg")
-            var strippedCount = 0
-
-            val copiedDirectly = if (effectiveUri != null && isExifWritableImage(mimeType, fileName)) {
-                runCatching {
-                    openUriInputStream(context, effectiveUri)?.use { input ->
-                        FileOutputStream(outFile).use { output -> input.copyTo(output) }
-                    }
-                    if (outFile.exists() && outFile.length() > 0L) {
-                        if (stripExif) {
-                            strippedCount = stripExifTagsInPlace(outFile)
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                }.getOrDefault(false)
-            } else {
-                false
-            }
-
-            if (!copiedDirectly) {
-                // Re-encode clean pixel-only JPEG (inherently strips 100% of EXIF, GPS, IPTC, XMP)
-                val bitmap = decodeShareBitmap(context, effectiveUri, fallbackRes)
-                if (bitmap != null) {
-                    FileOutputStream(outFile).use { fos ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 94, fos)
-                    }
-                    bitmap.recycle()
-                    if (stripExif) {
-                        strippedCount = maxOf(strippedCount, 1)
-                    }
-                }
-            }
-
-            if (!outFile.exists() || outFile.length() == 0L) {
-                return@withContext SanitizedShareResult(
-                    shareUri = null,
-                    mimeType = "text/plain",
-                    strippedMetadata = stripExif,
-                    strippedTagCount = 0,
-                    summaryMessage = "Unable to prepare share file",
+            val bitmap = decodeShareBitmap(context, effectiveUri, fallbackRes, mimeType)
+                ?: return@withContext SanitizedShareResult(
+                    null, "text/plain", false, 0,
+                    "Cannot safely prepare image (unsupported, animated, or unreadable file)",
                 )
+            val preserveAlpha = bitmap.hasAlpha()
+            val format = if (preserveAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            val extension = if (preserveAlpha) "png" else "jpg"
+            val outputMime = if (preserveAlpha) "image/png" else "image/jpeg"
+            val outFile = File.createTempFile("${safeBase}_clean_", ".$extension", shareDir)
+            var ready = false
+            try {
+                val encoded = FileOutputStream(outFile).use { bitmap.compress(format, 94, it) }
+                if (!encoded || outFile.length() == 0L) {
+                    return@withContext SanitizedShareResult(null, "text/plain", false, 0, "Image encoding failed")
+                }
+                val providerUri = FileProvider.getUriForFile(context, authority, outFile)
+                ready = true
+                SanitizedShareResult(
+                    shareUri = providerUri,
+                    mimeType = outputMime,
+                    strippedMetadata = stripExif,
+                    strippedTagCount = 0, // pixel re-encode, not individual tag removal
+                    summaryMessage = "Shared clean $extension copy (up to 4096 px); original unchanged",
+                )
+            } catch (_: Exception) {
+                SanitizedShareResult(null, "text/plain", false, 0, "Unable to prepare share file")
+            } finally {
+                bitmap.recycle()
+                if (!ready) outFile.delete()
             }
-
-            val providerUri = runCatching {
-                FileProvider.getUriForFile(context, authority, outFile)
-            }.getOrNull()
-
-            SanitizedShareResult(
-                shareUri = providerUri,
-                mimeType = "image/jpeg",
-                strippedMetadata = stripExif,
-                strippedTagCount = strippedCount,
-                summaryMessage = if (stripExif) {
-                    if (strippedCount > 0) {
-                        "Stripped $strippedCount EXIF/GPS tag(s) before sharing"
-                    } else {
-                        "GPS & EXIF stripped before sharing"
-                    }
-                } else {
-                    "Sharing $fileName"
-                },
-            )
         } finally {
             stagedVaultFile?.delete()
         }
@@ -413,22 +382,57 @@ object PrivacyShareSanitizer {
         context: Context,
         sourceUri: Uri?,
         @DrawableRes fallbackRes: Int,
+        mimeType: String,
     ): Bitmap? {
-        if (sourceUri != null) {
-            val fromUri = runCatching {
-                openUriInputStream(context, sourceUri)?.use { BitmapFactory.decodeStream(it) }
-            }.getOrNull()
-            if (fromUri != null) return fromUri
-        }
         return runCatching {
-            BitmapFactory.decodeResource(context.resources, fallbackRes)
+        if (sourceUri == null) return BitmapFactory.decodeResource(context.resources, fallbackRes)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = if (sourceUri.scheme == "file") {
+                ImageDecoder.createSource(File(requireNotNull(sourceUri.path)))
+            } else {
+                ImageDecoder.createSource(context.contentResolver, sourceUri)
+            }
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                check(!info.isAnimated) { "Animated image sanitization is unsupported" }
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val longest = maxOf(info.size.width, info.size.height)
+                if (longest > 4096) {
+                    val scale = 4096.0 / longest
+                    decoder.setTargetSize(
+                        (info.size.width * scale).toInt().coerceAtLeast(1),
+                        (info.size.height * scale).toInt().coerceAtLeast(1),
+                    )
+                }
+            }
+        } else {
+            // On API 24–27 only JPEG is handled here, to avoid silently flattening animation.
+            if (mimeType !in listOf("image/jpeg", "image/jpg")) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            openUriInputStream(context, sourceUri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val orientation = openUriInputStream(context, sourceUri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            } ?: return null
+            var sample = 1
+            while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) sample *= 2
+            val decoded = openUriInputStream(context, sourceUri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: return null
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+                ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(-90f); matrix.postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+            }
+            if (matrix.isIdentity) decoded else try {
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            } finally { decoded.recycle() }
+        }
         }.getOrNull()
-    }
-
-    private fun isExifWritableImage(mimeType: String, fileName: String): Boolean {
-        val m = mimeType.lowercase(Locale.US)
-        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
-        return m == "image/jpeg" || m == "image/jpg" || ext == "jpg" || ext == "jpeg"
     }
 
     private fun pruneStaleShares(shareDir: File) {

@@ -230,8 +230,15 @@ class CryptoVaultTest {
         assertEquals(length.toInt(), total)
         assertArrayEquals(payload.copyOfRange(70_000, 74_096), buf)
 
-        // Lock vault -> Media3 DataSource must immediately refuse access
+        // A data source opened before locking must also be revoked.
+        ds.open(DataSpec(uri))
         mediaStore.lockAndClearInMemoryState()
+        try {
+            ds.read(ByteArray(32), 0, 32)
+            fail("Expected existing reader to be revoked")
+        } catch (_: IOException) { }
+        ds.close()
+        // Lock vault -> Media3 DataSource must immediately refuse access
         try {
             ds.open(DataSpec(uri))
             fail("Expected IOException when vault is locked")
@@ -293,6 +300,14 @@ class CryptoVaultTest {
             plaintext = originalBytes,
         )
         assertEquals(VaultKeystoreManager.BIOMETRIC_VAULT_KEY_ALIAS, record.wrappedKeyAlias)
+        val encryptedFile = File(vaultDir, record.encryptedFileName)
+        val previousBytes = encryptedFile.readBytes()
+        val repeatedImport = runCatching {
+            mediaStore.encryptBytesIntoVault("photo_bio_01", "another.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+        }
+        assertTrue(repeatedImport.isFailure)
+        assertArrayEquals(previousBytes, encryptedFile.readBytes())
+        assertEquals(record, dataStore.readVaultManifest().single())
 
         // When locked, restore must fail AND leave the encrypted .obsv file intact
         mediaStore.lockAndClearInMemoryState()
@@ -301,6 +316,11 @@ class CryptoVaultTest {
         assertFalse(restoreTarget.exists())
         assertTrue(File(vaultDir, record.encryptedFileName).exists())
 
+        // PIN unlock cannot open a biometric-wrapped item even when a fake test key is usable.
+        mediaStore.refreshUnlockedManifest(isUnlocked = true, unlockedWithBiometric = false)
+        assertNull(mediaStore.openRandomAccessReader("photo_bio_01"))
+        assertNull(mediaStore.restoreVaultFileToFile("photo_bio_01", restoreTarget))
+
         // Unlock -> restore exports exact plaintext bytes BEFORE deleting encrypted .obsv copy
         mediaStore.refreshUnlockedManifest(isUnlocked = true, unlockedWithBiometric = true)
         val restoredLen = mediaStore.restoreVaultFileToFile("photo_bio_01", restoreTarget)
@@ -308,6 +328,30 @@ class CryptoVaultTest {
         assertArrayEquals(originalBytes, restoreTarget.readBytes())
         assertFalse(File(vaultDir, record.encryptedFileName).exists())
         assertTrue(dataStore.readVaultManifest().isEmpty())
+    }
+
+    @Test
+    fun vaultDeleteFailureRetainsManifest() = runTest {
+        val testScope = TestScope(UnconfinedTestDispatcher(testScheduler))
+        val dsFile = File(tempFolder.newFolder("ds_delete"), "vault_delete.preferences_pb")
+        val prefs = PreferenceDataStoreFactory.create(
+            scope = testScope.backgroundScope,
+            produceFile = { dsFile },
+        )
+        val keys = InMemoryTestKeyProvider()
+        val dataStore = EncryptedVaultDataStore(prefs, keys)
+        val dir = tempFolder.newFolder("vault_delete")
+        val store = VaultMediaStore(dir, dataStore, keys)
+        store.refreshUnlockedManifest(true)
+        val record = store.encryptBytesIntoVault("delete_test", "test.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+        // Deterministically make filesystem deletion fail without touching real user media.
+        val file = File(dir, record.encryptedFileName)
+        assertTrue(file.delete())
+        assertTrue(file.mkdir())
+        File(file, "nonempty").writeText("test")
+        assertFalse(store.removeVaultFile(record.mediaId))
+        assertEquals(record, dataStore.readVaultManifest().single())
+        assertEquals(record, store.getActiveRecord(record.mediaId))
     }
 
     @Test

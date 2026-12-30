@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Sync
@@ -71,7 +70,6 @@ import com.obsidianlens.core.design.MonoSm
 import com.obsidianlens.core.design.ObsidianAsyncPhoto
 import com.obsidianlens.core.design.ObsidianTheme
 import com.obsidianlens.core.design.R as DesignR
-import com.obsidianlens.core.design.StatusPillChip
 import com.obsidianlens.core.mediaindex.MediaAccessLevel
 import com.obsidianlens.core.mediaindex.MediaItem
 import com.obsidianlens.core.mediaindex.MediaPermissionState
@@ -98,6 +96,8 @@ fun PhotosTimelineScreen(
     onManageAccess: () -> Unit,
     onTriggerDeltaSync: () -> Unit,
     onMemoryClick: (MemoryCardData) -> Unit,
+    onCreateCollage: () -> Unit,
+    onCreateDocument: () -> Unit,
     onMediaClick: (MediaItem) -> Unit,
 ) {
     val gridState = rememberLazyGridState()
@@ -132,94 +132,79 @@ fun PhotosTimelineScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f, fill = false),
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(ObsidianTheme.accentDiagonalGradient),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(ObsidianTheme.accentDiagonalGradient),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Camera,
-                                    contentDescription = stringResource(DesignR.string.cd_app_logo),
-                                    tint = colors.background,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Camera,
+                                contentDescription = stringResource(DesignR.string.cd_app_logo),
+                                tint = colors.background,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        // The title owns the flexible width. Privacy status moves below it
+                        // instead of competing with two large pills for horizontal space.
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
                                 text = stringResource(DesignR.string.design_app_title),
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Lock,
+                                    contentDescription = null,
+                                    tint = ext.localOffline,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = "Offline",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ext.localOffline,
+                                )
+                            }
                         }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Surface(
+                            onClick = onCycleDensity,
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.surfaceContainer,
+                            border = BorderStroke(1.dp, ext.glassBorder),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("density_toggle_button"),
                         ) {
-                            Surface(
-                                onClick = onToggleMemories,
-                                shape = CircleShape,
-                                color = colors.surfaceContainer,
-                                border = BorderStroke(1.dp, ext.glassBorder),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("memories_toggle_button"),
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AutoAwesome,
-                                        contentDescription = stringResource(DesignR.string.cd_memories_toggle),
-                                        tint = ext.electricBlue,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.GridView,
+                                    contentDescription = stringResource(DesignR.string.cd_density_toggle),
+                                    tint = colors.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "$gridColumns COL",
+                                    style = MonoSm,
+                                    color = colors.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
-
-                            Surface(
-                                onClick = onCycleDensity,
-                                shape = CircleShape,
-                                color = colors.surfaceContainer,
-                                border = BorderStroke(1.dp, ext.glassBorder),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("density_toggle_button"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.GridView,
-                                        contentDescription = stringResource(DesignR.string.cd_density_toggle),
-                                        tint = colors.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = "$gridColumns COL",
-                                        style = MonoSm,
-                                        color = colors.onSurface,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            }
-
-                            StatusPillChip(
-                                label = "OFFLINE",
-                                icon = Icons.Outlined.Lock,
-                                tint = ext.localOffline,
-                            )
                         }
                     }
                     HorizontalDivider(color = ext.glassBorder, thickness = 1.dp)
@@ -250,7 +235,7 @@ fun PhotosTimelineScreen(
                             scaleY = animatedPinchScale
                         }
                         .testTag("timeline_paged_grid"),
-                    contentPadding = PaddingValues(bottom = 112.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -275,12 +260,31 @@ fun PhotosTimelineScreen(
                         span = { GridItemSpan(maxLineSpan) },
                         contentType = "memories_section",
                     ) {
-                        MemoriesAndCleanupSection(
-                            isExpanded = isMemoriesExpanded,
-                            memories = memories,
-                            onToggleMemories = onToggleMemories,
-                            onMemoryClick = onMemoryClick,
-                        )
+                        Column {
+                            if (memories.isNotEmpty()) MemoriesAndCleanupSection(
+                                isExpanded = isMemoriesExpanded,
+                                memories = memories,
+                                onToggleMemories = onToggleMemories,
+                                onMemoryClick = onMemoryClick,
+                            )
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = onCreateCollage,
+                                    modifier = Modifier.testTag("timeline_create_collage")) { Text("Create collage") }
+                                TextButton(onClick = onCreateDocument,
+                                    modifier = Modifier.testTag("timeline_create_document")) { Text("Document studio") }
+                            }
+                        }
+                    }
+
+                    if (pagedEntries.itemCount == 0 && pagedEntries.loadState.refresh is androidx.paging.LoadState.NotLoading) {
+                        item(key = "empty_timeline", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = if (permissionState.canReadMedia) "No photos or videos in the accessible library" else "Grant media access to see your photos and videos",
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(20.dp),
+                            )
+                        }
                     }
 
                     // Room-backed Paging 3 Date Headers & Edge-to-Edge Media Tiles
@@ -356,13 +360,16 @@ fun PhotosTimelineScreen(
                 }
 
                 // Right-Edge Fast-Scroll Scrubber with Floating Month/Year Pill
-                TimelineFastScrollScrubber(
-                    gridState = gridState,
-                    dateIndex = dateIndex,
-                    totalPagedEntries = pagedEntries.itemCount,
-                    headerPrefixCount = FIXED_HEADER_PREFIX_COUNT,
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                )
+                // The demo gallery does not need an active date rail.
+                if (permissionState.canReadMedia && indexedDeviceCount > 0) {
+                    TimelineFastScrollScrubber(
+                        gridState = gridState,
+                        dateIndex = dateIndex,
+                        totalPagedEntries = pagedEntries.itemCount,
+                        headerPrefixCount = FIXED_HEADER_PREFIX_COUNT,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
+                }
 
                 // Floating Pinch Density HUD Pill
                 androidx.compose.animation.AnimatedVisibility(
@@ -408,19 +415,19 @@ private fun AccessAndSyncBanner(
     val ext = ObsidianTheme.colors
     val isPartial = permissionState.accessLevel == MediaAccessLevel.PARTIAL
     val isDenied = permissionState.accessLevel == MediaAccessLevel.DENIED
+    val bannerTitle = when {
+        isDenied -> "Preview mode"
+        isPartial -> "Selected photos"
+        syncStatus.isSyncing -> "Syncing local photos"
+        else -> "Local photos"
+    }
     val bannerText = when {
-        isPartial && indexedDeviceCount > 0 ->
-            "Showing $indexedDeviceCount selected items"
-        isPartial ->
-            "Partial access active • Select device photos"
-        isDenied ->
-            "Offline preview • Grant local media access"
-        syncStatus.isSyncing ->
-            "Syncing MediaStore delta..."
-        syncStatus.volumesScanned > 0 ->
-            "WAL index • ${syncStatus.totalIndexedCount} local • Gen #${syncStatus.latestGeneration} (${syncStatus.lastSyncDurationMs}ms)"
-        else ->
-            "Full local access • Room WAL ready"
+        isDenied -> "Grant access to see your own media."
+        isPartial && indexedDeviceCount > 0 -> "$indexedDeviceCount selected items"
+        isPartial -> "Choose which photos to show."
+        syncStatus.isSyncing -> "Updating your gallery…"
+        syncStatus.volumesScanned > 0 -> "${syncStatus.totalIndexedCount} items indexed"
+        else -> "Full local access"
     }
     val actionLabel = when {
         isPartial -> "Manage access"
@@ -457,13 +464,21 @@ private fun AccessAndSyncBanner(
                     tint = if (isPartial || isDenied) ext.electricBlue else ext.localOffline,
                     modifier = Modifier.size(18.dp),
                 )
-                Text(
-                    text = bannerText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = bannerTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = bannerText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
             TextButton(
                 onClick = {
@@ -509,6 +524,7 @@ private fun MemoriesAndCleanupSection(
                 text = "Memories & Cleanup",
                 style = MaterialTheme.typography.headlineSmall,
                 color = colors.onSurface,
+                modifier = Modifier.weight(1f),
             )
             TextButton(
                 onClick = onToggleMemories,
@@ -571,18 +587,6 @@ private fun MemoryPreviewCard(
             .testTag("memory_card_${card.id}"),
     ) {
         Column {
-            ObsidianAsyncPhoto(
-                contentUri = null,
-                remoteUrl = card.remoteUrl,
-                fallbackRes = card.fallbackRes,
-                preferLocalRes = card.preferLocalRes,
-                contentDescription = card.title,
-                contentScale = ContentScale.Crop,
-                isThumbnail = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp),
-            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -629,6 +633,7 @@ fun TimelineGridTile(
         if (showFormatBadge) {
             TimelineFormatBadge(
                 badge = item.badge,
+                durationSeconds = item.videoDurationSeconds,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(4.dp),

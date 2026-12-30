@@ -11,7 +11,7 @@ val hasNdkAndCmake = androidSdkRootDir != null &&
 
 android {
   namespace = "com.obsidianlens.core.decoders"
-  compileSdk { version = release(37) { minorApiLevel = 0 } }
+  compileSdk { version = release(36) { minorApiLevel = 0 } }
 
   defaultConfig {
     minSdk = 24
@@ -25,10 +25,10 @@ android {
         cmake {
           arguments(
             "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
-            "-DOBSIDIAN_WITH_LIBAVIF=${if (obsidianEdition == "full") "ON" else "OFF"}",
-            "-DOBSIDIAN_WITH_LIBJXL=${if (obsidianEdition == "full") "ON" else "OFF"}",
-            "-DOBSIDIAN_WITH_LIBRAW=${if (obsidianEdition == "full") "ON" else "OFF"}",
-            "-DOBSIDIAN_WITH_LGPL_FFMPEG=${if (obsidianEdition == "full") "ON" else "OFF"}",
+            "-DOBSIDIAN_WITH_LIBAVIF=OFF",
+            "-DOBSIDIAN_WITH_LIBJXL=OFF",
+            "-DOBSIDIAN_WITH_LIBRAW=OFF",
+            "-DOBSIDIAN_WITH_LGPL_FFMPEG=OFF",
           )
         }
       }

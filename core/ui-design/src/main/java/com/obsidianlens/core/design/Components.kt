@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -118,7 +119,7 @@ fun ObsidianAsyncPhoto(
         model = model,
         contentDescription = contentDescription,
         placeholder = if (isPreview) fallbackPainter else null,
-        error = fallbackPainter,
+        error = if (isPreview) fallbackPainter else ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
         contentScale = contentScale,
         colorFilter = colorFilter,
         modifier = modifier
@@ -244,8 +245,9 @@ fun FloatingBottomNavBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -253,7 +255,7 @@ fun FloatingBottomNavBar(
                 .widthIn(max = 420.dp)
                 .fillMaxWidth(),
             shape = CircleShape,
-            color = ext.glassSurface,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(1.dp, ext.glassBorder),
             tonalElevation = 8.dp,
             shadowElevation = 12.dp,
