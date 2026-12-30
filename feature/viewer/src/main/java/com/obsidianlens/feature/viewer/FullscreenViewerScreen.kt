@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.HdrOn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -109,7 +108,6 @@ fun FullscreenViewerScreen(
 
     var chromeVisible by remember { mutableStateOf(true) }
     var isHdrEnabled by remember(activeItem.id) { mutableStateOf(true) }
-    var isVideoMode by remember(activeItem.id) { mutableStateOf(activeItem.isVideo) }
     var isPlaying by remember(activeItem.id) { mutableStateOf(true) }
     var isMuted by remember { mutableStateOf(false) }
     val speedOptions = remember { listOf("1.0x" to 1.0f, "1.5x" to 1.5f, "2.0x" to 2.0f, "0.5x" to 0.5f) }
@@ -124,11 +122,16 @@ fun FullscreenViewerScreen(
         activeItem.contentUri?.startsWith("content://") == true
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
 
-    // Android 14+ Ultra HDR gain-map window color mode toggle vs. SDR fallback
+    // A capable device alone does not make an ordinary photo HDR.
     val hdrCapability = rememberUltraHdrCapability()
+    val canToggleHdr = canShowUltraHdrControl(
+        contentHasHdr = activeItem.isHdr,
+        isVideo = activeItem.isVideo,
+        displaySupportsGainMap = hdrCapability.supportsGainMap,
+    )
     UltraHdrWindowEffect(
-        hdrEnabled = isHdrEnabled,
-        contentHasHdr = activeItem.isHdr || hdrCapability.supportsGainMap,
+        hdrEnabled = isHdrEnabled && canToggleHdr,
+        contentHasHdr = canToggleHdr,
     )
 
     // Swipe-to-dismiss vertical drag state (active when unzoomed on photo pages)
@@ -156,31 +159,18 @@ fun FullscreenViewerScreen(
         ) { page ->
             val pageItem = items[page]
             val isCurrentPage = page == pagerState.currentPage
-            val renderAsVideo = if (isCurrentPage) isVideoMode else pageItem.isVideo
-
-            val tone = remember(pageItem.editAdjustments, isHdrEnabled, isCurrentPage) {
+            val tone = remember(pageItem.editAdjustments) {
                 val adj = pageItem.editAdjustments
-                if (isCurrentPage && !isHdrEnabled) {
-                    // Explicit SDR tonemap preview alongside COLOR_MODE_DEFAULT
-                    PhotoToneSpec(
-                        rotationDegrees = adj.rotationDegrees,
-                        exposure = adj.exposure,
-                        contrast = adj.contrast * 0.92f,
-                        saturation = adj.saturation * 0.84f,
-                        warmth = adj.warmth,
-                    )
-                } else {
-                    PhotoToneSpec(
-                        rotationDegrees = adj.rotationDegrees,
-                        exposure = adj.exposure,
-                        contrast = adj.contrast,
-                        saturation = adj.saturation,
-                        warmth = adj.warmth,
-                    )
-                }
+                PhotoToneSpec(
+                    rotationDegrees = adj.rotationDegrees,
+                    exposure = adj.exposure,
+                    contrast = adj.contrast,
+                    saturation = adj.saturation,
+                    warmth = adj.warmth,
+                )
             }
 
-            if (renderAsVideo) {
+            if (pageItem.isVideo) {
                 Media3VideoSurface(
                     item = pageItem,
                     tone = tone,
@@ -302,31 +292,7 @@ fun FullscreenViewerScreen(
                             }
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Surface(
-                                onClick = { isVideoMode = !isVideoMode },
-                                shape = CircleShape,
-                                color = if (isVideoMode) ext.sapphire.copy(alpha = 0.22f) else colors.surfaceContainer,
-                                border = BorderStroke(1.dp, ext.glassBorder),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("viewer_video_mode_toggle"),
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "VIDEO",
-                                        style = MonoSm,
-                                        color = if (isVideoMode) ext.electricBlue else colors.onSurfaceVariant,
-                                    )
-                                }
-                            }
-
+                        if (canToggleHdr) {
                             Surface(
                                 onClick = { isHdrEnabled = !isHdrEnabled },
                                 shape = CircleShape,
@@ -339,17 +305,10 @@ fun FullscreenViewerScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("viewer_hdr_toggle"),
                             ) {
-                                Row(
+                                Box(
                                     modifier = Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.HdrOn,
-                                        contentDescription = null,
-                                        tint = if (isHdrEnabled) ext.hdrRaw else colors.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
                                     Text(
                                         text = if (isHdrEnabled) "HDR" else "SDR",
                                         style = MonoSm,
@@ -378,7 +337,7 @@ fun FullscreenViewerScreen(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AnimatedVisibility(visible = isVideoMode) {
+                AnimatedVisibility(visible = activeItem.isVideo) {
                     val activeAudioEngine = remember(activeItem.fileName, activeItem.mimeType) {
                         Media3LgplAudioPolicy.resolveVideoAudioEngine(
                             fileName = activeItem.fileName,
@@ -427,7 +386,7 @@ fun FullscreenViewerScreen(
                     ) {
                         ViewerActionItem(
                             icon = Icons.Outlined.Share,
-                            label = if (stripExifOnShare) "EXIF" else "Share",
+                            label = "Share",
                             labelColor = if (stripExifOnShare) ext.localOffline else colors.onSurfaceVariant,
                             iconTint = colors.onSurface,
                             onClick = { onShare(activeItem) },
